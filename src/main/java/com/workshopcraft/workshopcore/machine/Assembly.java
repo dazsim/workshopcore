@@ -284,7 +284,7 @@ public final class Assembly {
     /** Turns a finished machine back into its chassis at the panels-fixed stage. The worktop pops off; contents spill. */
     public static boolean disassemble(Level level, BlockPos pos, WorkBlockEntity machine) {
         final BlockState old = level.getBlockState(pos);
-        final String tier = old.getBlock() instanceof MachineBlock mb && mb.tierProperty() != null ? mb.tier(old).name() : null;
+        final String tier = old.getBlock() instanceof MachineBlock mb ? mb.tier(old).name() : null;
         final ChassisBlock chassis = ChassisBlock.forMachine(old.getBlock(), tier);
         final MachineCore core = machine.core();
         if (chassis == null || core == null) return false;

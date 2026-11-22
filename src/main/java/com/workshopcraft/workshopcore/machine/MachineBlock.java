@@ -41,6 +41,7 @@ public class MachineBlock extends CompatEntityBlock {
     private final List<ChassisTier> tiers;
     private final NameProperty tierProperty;
     private final NameProperty panelProperty;
+    private final String onlyPanel;
     private final boolean allowNoPanel;
     private final Identifier defaultWorktop;
 
@@ -51,6 +52,7 @@ public class MachineBlock extends CompatEntityBlock {
         this.tiers = List.copyOf(b.tiers);
         this.tierProperty = b.tierProperty;
         this.panelProperty = b.panelProperty;
+        this.onlyPanel = b.onlyPanel;
         this.allowNoPanel = b.allowNoPanel;
         this.defaultWorktop = b.defaultWorktop;
         BlockState s = stateDefinition.any().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH).setValue(LIT, false);
@@ -98,7 +100,7 @@ public class MachineBlock extends CompatEntityBlock {
 
     /** The panel finish for a state, or "none". */
     public String panel(BlockState state) {
-        return panelProperty != null && state.hasProperty(panelProperty) ? state.getValue(panelProperty) : Finishes.NONE;
+        return panelProperty != null && state.hasProperty(panelProperty) ? state.getValue(panelProperty) : onlyPanel;
     }
 
     //? if <26.3 {
@@ -185,6 +187,7 @@ public class MachineBlock extends CompatEntityBlock {
         private final List<Property<?>> extra = new ArrayList<>();
         private NameProperty tierProperty;
         private NameProperty panelProperty;
+        private String onlyPanel = Finishes.NONE;
         private List<String> finishes;
         private boolean allowNoPanel;
         private Identifier defaultWorktop;
@@ -194,13 +197,13 @@ public class MachineBlock extends CompatEntityBlock {
             this.type = type;
         }
 
-        /** Tiers this machine comes in, matching its chassis blocks. Adds the "tier" property. */
+        /** Tiers this machine comes in, matching its chassis blocks. Adds the "tier" property when there is more than one. */
         public Builder tiers(ChassisTier... tiers) {
             this.tiers.clear();
             this.tiers.addAll(List.of(tiers));
             final List<String> names = new ArrayList<>();
             for (ChassisTier t : tiers) names.add(t.name());
-            this.tierProperty = new NameProperty("tier", names);
+            this.tierProperty = names.size() > 1 ? new NameProperty("tier", names) : null;
             return this;
         }
 
@@ -241,7 +244,8 @@ public class MachineBlock extends CompatEntityBlock {
             final List<String> values = new ArrayList<>();
             if (allowNoPanel) values.add(Finishes.NONE);
             if (finishes != null) for (String f : finishes) if (!Finishes.NONE.equals(f)) values.add(f);
-            panelProperty = values.isEmpty() ? null : new NameProperty("panel", values);
+            onlyPanel = values.size() == 1 ? values.get(0) : Finishes.NONE;
+            panelProperty = values.size() > 1 ? new NameProperty("panel", values) : null;
         }
 
         public MachineBlock build(Properties properties) {

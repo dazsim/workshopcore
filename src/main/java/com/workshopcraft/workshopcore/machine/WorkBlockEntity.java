@@ -441,17 +441,17 @@ public abstract class WorkBlockEntity extends CompatContainerBlockEntity impleme
         super.applyImplicitComponents(in);
         final MachineComponents c = machineComponents();
         final String ns = bareNamespace();
-        if (c.worktop() != null) worktop = Layout.id(in.get(c.worktop()), ns);
-        if (c.upgrades() != null) {
+        if (c.worktop() != null && in.get(c.worktop()) != null) worktop = Layout.id(in.get(c.worktop()), ns);
+        if (c.upgrades() != null && in.get(c.upgrades()) != null) {
             upgrades.clear();
             upgrades.addAll(Layout.ids(in.get(c.upgrades()), ns));
         }
-        if (c.drive() != null) drive = Layout.id(in.get(c.drive()), ns);
-        if (c.board() != null) board = Layout.id(in.get(c.board()), ns);
+        if (c.drive() != null && in.get(c.drive()) != null) drive = Layout.id(in.get(c.drive()), ns);
+        if (c.board() != null && in.get(c.board()) != null) board = Layout.id(in.get(c.board()), ns);
         applyParts();
         if (c.energy() != null) {
             final Integer e = in.get(c.energy());
-            energy.energy = e == null ? 0 : Math.min(energy.capacity, Math.max(0, e));
+            if (e != null) energy.energy = Math.min(energy.capacity, Math.max(0, e));
         }
     }
 

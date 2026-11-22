@@ -518,7 +518,7 @@ Every machine needs a power part. `PowerPart.builder(id).drive(Drive).voltage(Vo
 
 #### Machine blocks
 
-`MachineBlock.builder(beType).tiers(ChassisTier...).finishes(...).allowNoPanel().defaultWorktop(id).light(n).extraProperties(...).build(props)` gives `FACING`, `LIT`, `tier` and `panel` states, the ticker, comparator output, crank on empty hand and the menu otherwise.
+`MachineBlock.builder(beType).tiers(ChassisTier...).finishes(...).allowNoPanel().defaultWorktop(id).light(n).extraProperties(...).build(props)` gives `FACING` and `LIT`, plus `tier` (two or more tiers) and `panel` (two or more panel values) states, the ticker, comparator output, crank on empty hand and the menu otherwise.
 
 `WorkBlockEntity(type, pos, state, slots, energyCapacity, maxEnergyIn)`: implement `isInput`, `isOutput`, `workTime`, `finishWork`, `getDefaultName`, `createMenu`. Parts: `core()`, `tier()`, `panel()`, `worktop()`, `board()`, `powerPart()`, `upgrades()`, `drive()`, `speed()`, `storage()`. The drive is the power part's, then a drive upgrade's, then the core's `defaultDrive`, then `fallbackDrive()`. Saved keys: `wc_layout` (layout version, currently 1), `Items`, `energy`, `progress`, `total`, `worktop`, `upgrades`, `drive`, `board`, `drive_ticks`, `drive_total`, `outputs`.
 
@@ -530,7 +530,7 @@ Machine items keep their parts through `machineComponents()`: `workshopcore:ener
   {"function":"minecraft:copy_state","block":"yourmod:grinder","properties":["tier","panel"]}]}]}]}
 ```
 
-On 1.20.1 use `{"function":"minecraft:copy_nbt","source":"block_entity","ops":[{"source":"WorkshopCore","target":"BlockEntityTag.WorkshopCore","op":"replace"}]}` plus the same `copy_state`. A chassis needs a plain self-drop table; it adds its fitted parts itself.
+On 1.20.1 use `{"function":"minecraft:copy_nbt","source":"block_entity","ops":[{"source":"WorkshopCore","target":"WorkshopCore","op":"replace"}]}` plus the same `copy_state`. The target is the item's root `WorkshopCore` tag, which the machine reads when placed. List only the properties the block has in `copy_state`, and drop that function when it has neither. A chassis needs a plain self-drop table; it adds its fitted parts itself.
 
 Call `Machines.expose(...)` from mod init for every machine type, as before.
 
@@ -646,7 +646,7 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0,2.0)")
+            strictly("[1.0.0-alpha.1,2.0)")
             prefer("1.0.0-alpha.1")
         }
     })
@@ -655,4 +655,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.1`: Maven orders `1.0.0-alpha.1` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
