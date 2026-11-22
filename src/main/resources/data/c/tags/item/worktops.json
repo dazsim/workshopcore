@@ -1,0 +1,128 @@
+{
+  "values": [
+    {
+      "id": "workshopcore:oak_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:spruce_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:birch_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:jungle_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:acacia_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:dark_oak_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:mangrove_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:cherry_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:pale_oak_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:bamboo_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:crimson_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:warped_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:white_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:orange_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:magenta_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:light_blue_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:yellow_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:lime_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:pink_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:gray_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:light_gray_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:cyan_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:purple_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:blue_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:brown_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:green_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:red_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:black_concrete_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:iron_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:copper_worktop",
+      "required": false
+    },
+    {
+      "id": "workshopcore:steel_worktop",
+      "required": false
+    }
+  ]
+}

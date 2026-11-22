@@ -2,7 +2,7 @@
 
 A shared library for Workshopcraft mods. Ship it jar-in-jar inside the mods that use it so common code lives in one place.
 
-Mod id: `workshopcore`. Version 0.8.0.
+Mod id: `workshopcore`. Version 1.0.0.
 
 Targets: Minecraft 1.20.1 (Fabric, Forge), 1.21.1 (Fabric, NeoForge), 26.1.2, 26.2 and 26.3 (Fabric, NeoForge).
 
@@ -17,7 +17,7 @@ This is a library only. Do not put it in a mods folder on its own; bundle it as 
 Package `com.workshopcraft.workshopcore`.
 
 - `MOD_ID` - the mod id, `"workshopcore"`
-- `API_VERSION` - the API version string, currently `"0.8.0"`
+- `API_VERSION` - the API version string, currently `"1.0.0"`
 - `isAtLeast(String version)` - true if this library's API version is greater than or equal to `version`. Compares the first three numeric parts (`major.minor.patch`). A suffix after `-` is ignored.
 
 ```java
@@ -476,46 +476,63 @@ ConnectedTextures.registerRule(Identifier.fromNamespaceAndPath("simplemachines",
 - The wrapper uses the wrapped model's plain quads. If another mod also replaces the same block's model with custom renderer API geometry, whichever wrapper runs last wins.
 
 
-### Machines
+### Machines (1.0)
 
-Package `com.workshopcraft.workshopcore.machine`. Part-assembled machines, a processing block entity base, an energy buffer and loader-neutral item and fluid transfer. Core ships no machines, metals or items: mods register their own chassis, cores, upgrades and parts. Available on all ten targets from 0.8.0.
+Package `com.workshopcraft.workshopcore.machine`. Workshop Core 1.0 adopts Simple Machines' block and save layout natively: part-assembled chassis, machine blocks with tier and panel block states, power parts, shared parts behind feature requests and machine items that keep their parts. Internals live in `machine.internal` and are not API. 1.0 is a breaking release; code written for 0.8 machines must move to the builders below.
+
+#### Feature requests
+
+Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`).
+
+Declare them in metadata (preferred). Fabric, `fabric.mod.json`:
+
+```json
+"custom": { "workshopcore:features": ["gearbox", "machine_parts"] }
+```
+
+NeoForge and Forge, `mods.toml` / `neoforge.mods.toml`:
+
+```toml
+[modproperties.yourmod]
+"workshopcore:features" = ["gearbox", "machine_parts"]
+```
+
+Or in code: `CoreFeatures.require(MOD_ID, CoreFeatures.GEARBOX, CoreFeatures.MACHINE_PARTS)` from the mod constructor on NeoForge and Forge, or from a `workshopcore` entrypoint (`CoreFeatures.Entrypoint#requestFeatures`) on Fabric. Requests freeze when Core registers its items; a later request logs an error and is ignored. `CoreFeatures.enabled(feature)`, `byId`, `all`, `requests`, `frozen`.
+
+`CoreParts.GEARBOX.get()` (and the other `CoreParts` holders) throws an error naming the feature when it is not enabled. Gated recipes carry a `workshopcore:feature` condition (`neoforge:conditions` / Forge `conditions`, and a Fabric resource condition), with optional `item` (only if that item exists) and `unless_mod` fields. Mods can use the same condition in their own data.
+
+#### Power parts
+
+Every machine needs a power part. `PowerPart.builder(id).drive(Drive).voltage(Voltage.LV|MV|HV|NONE).intake(fePerTick).capacityFloor(fe).build()`, registered with `PowerParts.register(part)` and tagged `#workshopcore:power_parts`. Core's parts (`PowerParts`): `COUPLING_LV/MV/HV` (energy, intake 1000/8000/64000 FE), `GEARBOX` (crank, LV) and `ENGINE` (furnace fuel, LV). Item ids `workshopcore:power_coupling_lv`, `_mv`, `_hv`, `workshopcore:gearbox`, `workshopcore:engine` are permanent.
 
 #### Assembly
 
-A `ChassisBlock` goes through `STEP` 0..7. Each part is fitted by hand (loose, odd step) and fixed with any `c:tools/screwdriver`:
+`ChassisBlock.STEP` follows `ChassisStage`: 0 frame, 1 core fitted, 2 core screwed, 3 board fitted, 4 board screwed, 5 power fitted, 6 power screwed (upgrades go in here, one loose at a time), 7 panels fitted, 8 panels screwed, 9 worktop fitted. Screwing the worktop swaps the chassis for the core's machine. With `allowNoPanel`, a worktop may go on at step 6. Sneaking with a screwdriver removes the outermost part; on a finished machine it goes back to step 8 (or 6 with no panels).
 
-1. Core part: an item registered with `Assembly.registerCore`. It decides the machine.
-2. Control board: any item in `#workshopcore:control_boards`.
-3. Upgrades, one loose at a time, up to the core's `upgradeSlots`: items registered with `Assembly.registerUpgrade`.
-4. Panels: any item in `#workshopcore:machine_panels`.
-5. Worktop: any item in `#c:worktops`. Screwing the worktop replaces the chassis with the core's machine block and calls `WorkBlockEntity.install(MachineParts)`.
+- `ChassisBlock.builder(ChassisTier, Supplier<BlockEntityType<? extends ChassisBlockEntity>>).cores(names...).finishes(names...).build(props)`, or `.build(factory, props)` for subclasses. States: `step`, `facing`, optional `core` and `panel`.
+- `ChassisTier(String name, double speed, double storage)`, `ChassisTier.BASIC`.
+- `MachineCore.builder(id, Supplier<Block> machine)`: `.upgradeSlots(n)`, `.defaultDrive(Drive)`, `.accepts(Predicate<MachineUpgrade>)`, `.acceptsPower(Predicate<PowerPart>)`, `.upgradeRule(UpgradeRule)`.
+- `MachineUpgrade.builder(id)`: `.speed(percent)`, `.storage(percent)`, `.drive(Drive)`, `.unique()`.
+- `Assembly.registerCore(Identifier item, MachineCore)`, `registerUpgrade(Identifier item, MachineUpgrade)`, `core`, `coreFor(Block)`, `coreItem`, `upgrade`, `isPart`, `fit`, `screw`, `unscrew`, `disassemble`, `parts(state, be)`, `ratchet`. Tags `CONTROL_BOARDS`, `#workshopcore:machine_panels`, `WORKTOPS` (`#c:worktops`).
+- `Finishes`: `WOODS`, `COLOURS`, `METALS`, `STANDARD` (31, Simple Machines order), `register(finish, panelsItem)`, `of(stack)`, `panels(finish)`, `standardWithNone()`.
 
-Sneaking with a screwdriver takes the outermost part off. On a finished machine it drops the contents, pops the worktop and turns it back into the chassis. A plain screwdriver click on a machine toggles auto output on the clicked face. Core and tags ship empty, so a mod must add its own board and panel items to the tags.
+#### Machine blocks
 
-- `Assembly.registerCore(Identifier item, MachineCore)`, `registerUpgrade(Identifier item, MachineUpgrade)`, `core(ItemStack)`, `upgrade(ItemStack)`, `isPart`, `refusal`, `fit`, `screw`, `unscrew`, `disassemble`, tags `CONTROL_BOARDS`, `PANELS`, `WORKTOPS`. Item ids may be registered before the items exist.
-- `MachineCore.builder(Identifier id, Supplier<? extends Block> machine)`: `.upgradeSlots(int)` (default 2), `.drive(Drive)` (default `Drives.CRANK`), `.accepts(Predicate<MachineUpgrade>)`.
-- `MachineUpgrade.builder(Identifier id)`: `.speed(percent)`, `.storage(percent)`, `.drive(Drive)`, `.unique()`. A machine takes one drive upgrade.
-- `ChassisTier(Identifier id, int speed, int storage)`: percentages. `ChassisTier.BASIC` is 100/100.
-- `new ChassisBlock(ChassisTier, Supplier<BlockEntityType<? extends ChassisBlockEntity>>, Properties)`. Give it a self-dropping loot table; the block entity drops the fitted parts. `ChassisBlockEntity(type, pos, state)` syncs its parts to clients (`parts()`, `looseUpgrade()`).
-- `MachineParts` (record): `chassis`, `core`, `board`, `upgrades`, `panels`, `worktop`, plus `tier()`, `drive()`, `speed()`, `storage()`, `drops()`.
+`MachineBlock.builder(beType).tiers(ChassisTier...).finishes(...).allowNoPanel().defaultWorktop(id).light(n).extraProperties(...).build(props)` gives `FACING`, `LIT`, `tier` and `panel` states, the ticker, comparator output, crank on empty hand and the menu otherwise.
 
-#### Drives
+`WorkBlockEntity(type, pos, state, slots, energyCapacity, maxEnergyIn)`: implement `isInput`, `isOutput`, `workTime`, `finishWork`, `getDefaultName`, `createMenu`. Parts: `core()`, `tier()`, `panel()`, `worktop()`, `board()`, `powerPart()`, `upgrades()`, `drive()`, `speed()`, `storage()`. The drive is the power part's, then a drive upgrade's, then the core's `defaultDrive`, then `fallbackDrive()`. Saved keys: `wc_layout` (layout version, currently 1), `Items`, `energy`, `progress`, `total`, `worktop`, `upgrades`, `drive`, `board`, `drive_ticks`, `drive_total`, `outputs`.
 
-`Drive` has `run(machine, level, energyCost)`, `crank(machine, player)`, `level(machine)` (0..1000) and `usesEnergy()`.
+Machine items keep their parts through `machineComponents()`: `workshopcore:energy`, `worktop`, `upgrades`, `drive` and `board` (Core's `MachineComponents.CORE`; Simple Machines may pass its own). Loot table for a machine block, 26.x and 1.21.1:
 
-- `Drives.CRANK`: empty-hand use on the machine adds `CRANK_TICKS` (20) of running, up to `CRANK_MAX` (100), with a little hunger.
-- `Drives.FUEL`: burns furnace fuel from `fuelSlot()`, only while there is work. Remainders such as empty buckets stay in the slot.
-- `Drives.ENERGY`: takes `energyPerTick() * speed / 100` from the machine's `EnergyBuffer` per tick. An energy or motor upgrade is a `MachineUpgrade` with `.drive(Drives.ENERGY)`, or with its own `Drive`.
+```json
+{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yourmod:grinder","functions":[
+  {"function":"minecraft:copy_components","source":"block_entity","include":["workshopcore:energy","workshopcore:worktop","workshopcore:upgrades","workshopcore:drive","workshopcore:board"]},
+  {"function":"minecraft:copy_state","block":"yourmod:grinder","properties":["tier","panel"]}]}]}]}
+```
 
-#### Processing block entity
+On 1.20.1 use `{"function":"minecraft:copy_nbt","source":"block_entity","ops":[{"source":"WorkshopCore","target":"BlockEntityTag.WorkshopCore","op":"replace"}]}` plus the same `copy_state`. A chassis needs a plain self-drop table; it adds its fitted parts itself.
 
-`WorkBlockEntity(type, pos, state, slots, energyCapacity, maxEnergyIn)` extends `CompatContainerBlockEntity` and implements `WorldlyContainer`. Implement `isInput(slot)`, `isOutput(slot)`, `workTime(ServerLevel)` (base ticks, 0 = idle), `finishWork(ServerLevel)`, `getDefaultName()` and `createMenu(id, inventory)`. Optional: `accepts(slot, stack)`, `fuelSlot()`, `energyPerTick()` (10), `fallbackDrive()` (crank, used when the machine was placed without parts).
-
-Job time is `workTime * 100 / parts().speed()`. Every face inserts into input and fuel slots and extracts from output slots. Auto output pushes 16 items every 8 ticks through `Transfer`. Helpers: `fits`, `store`, `drive()`, `energy()`, `parts()`, `toggleOutput(Direction)`, `outputs(Direction)`, `crank(Player)`, `dropContents()`. `data` is a `ContainerData` with `DATA_PROGRESS`, `DATA_DRIVE` and `DATA_ENERGY`, each 0..1000. Saved keys: items, `parts_*`, `energy`, `progress`, `total`, `drive_ticks`, `drive_total`, `outputs`.
-
-`new MachineBlock(Supplier<BlockEntityType<? extends WorkBlockEntity>>, Properties)` gives a horizontal `FACING`, the server ticker and use handling: empty hand cranks a crank drive, otherwise (or when sneaking) it opens the menu. Give it an empty loot table, because the block entity drops the chassis, parts and contents.
-
-Call `Machines.expose(Supplier<BlockEntityType<? extends WorkBlockEntity>>)` from mod init for every machine type. NeoForge needs it to register the capabilities; on the other loaders it does nothing harmful.
+Call `Machines.expose(...)` from mod init for every machine type, as before.
 
 #### Energy and transfer
 
@@ -583,22 +600,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `0.6.1`
+- Version: the library version, for example `1.0.0-alpha.1`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:0.6.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:0.6.1`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.1`
 
-0.6.1 is built for all ten targets. 0.6.0 remains available as the last 26.1.2-only set. The 26.1.2 behaviour is unchanged from 0.6.0.
+1.0.0-alpha.1 is built for all ten targets. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -614,8 +631,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:0.6.1")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:0.6.1")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.1")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.1")
 }
 ```
 
@@ -629,8 +646,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[0.1,1.0)")
-            prefer("0.6.1")
+            strictly("[1.0,2.0)")
+            prefer("1.0.0-alpha.1")
         }
     })
 }

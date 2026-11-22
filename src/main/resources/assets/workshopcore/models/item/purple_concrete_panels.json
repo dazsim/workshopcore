@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "workshopcore:item/purple_concrete_panels"
+  }
+}

@@ -1,63 +1,72 @@
 package com.workshopcraft.workshopcore.machine;
 
 import com.workshopcraft.workshopcore.compat.CompatBlockEntity;
-import com.workshopcraft.workshopcore.compat.Stacks;
 import com.workshopcraft.workshopcore.compat.ValueInput;
 import com.workshopcraft.workshopcore.compat.ValueOutput;
+import com.workshopcraft.workshopcore.machine.internal.Layout;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Parts fitted to a {@link ChassisBlock}. Synced to clients so renderers can show them. */
+/**
+ * Parts on a {@link ChassisBlock}, saved in Simple Machines' layout: worktop, upgrades (comma separated ids),
+ * loose_upgrade, plus Core's core, board, drive and wc_layout. Panels live in the block state. Synced to clients.
+ */
 public class ChassisBlockEntity extends CompatBlockEntity {
-    ItemStack core = ItemStack.EMPTY;
-    ItemStack board = ItemStack.EMPTY;
-    ItemStack panels = ItemStack.EMPTY;
-    ItemStack worktop = ItemStack.EMPTY;
-    final List<ItemStack> upgrades = new ArrayList<>();
-    boolean loose;
+    Identifier core;
+    Identifier board;
+    Identifier drive;
+    Identifier worktop;
+    Identifier looseUpgrade;
+    final List<Identifier> upgrades = new ArrayList<>();
 
     public ChassisBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
 
-    public MachineParts parts() {
-        return parts(getBlockState());
+    public Identifier core() {
+        return core;
     }
 
-    public MachineParts parts(BlockState state) {
-        return new MachineParts(new ItemStack(state.getBlock()), core, board, upgrades, panels, worktop);
+    public Identifier board() {
+        return board;
     }
 
-    /** True while the last fitted upgrade still needs screwing in. */
-    public boolean looseUpgrade() {
-        return loose;
+    /** The fitted power part's item id, or null. */
+    public Identifier drive() {
+        return drive;
     }
 
-    void restore(MachineParts p) {
-        core = p.core().copy();
-        board = p.board().copy();
-        panels = p.panels().copy();
-        worktop = p.worktop().copy();
+    public Identifier worktop() {
+        return worktop;
+    }
+
+    /** Fixed upgrades in fitting order, then the loose one if any. */
+    public List<Identifier> upgrades() {
+        if (looseUpgrade == null) return Collections.unmodifiableList(upgrades);
+        final List<Identifier> out = new ArrayList<>(upgrades);
+        out.add(looseUpgrade);
+        return out;
+    }
+
+    public Identifier looseUpgrade() {
+        return looseUpgrade;
+    }
+
+    void clearParts() {
+        core = board = drive = worktop = looseUpgrade = null;
         upgrades.clear();
-        for (ItemStack s : p.upgrades()) upgrades.add(s.copy());
-        loose = false;
-        changed();
-    }
-
-    void clear() {
-        core = board = panels = worktop = ItemStack.EMPTY;
-        upgrades.clear();
-        loose = false;
     }
 
     void changed() {
@@ -65,34 +74,31 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
     }
 
-    @Override
-    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
-        if (level == null) return;
-        for (ItemStack s : parts(state).drops()) {
-            if (s.getItem() != state.getBlock().asItem()) Block.popResource(level, pos, s);
-        }
-        clear();
+    protected String bareNamespace() {
+        return BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(getType()).getNamespace();
     }
 
     @Override
     protected void loadAdditional(ValueInput in) {
-        core = MachineParts.get(in, "core");
-        board = MachineParts.get(in, "board");
-        panels = MachineParts.get(in, "panels");
-        worktop = MachineParts.get(in, "worktop");
+        final String ns = bareNamespace();
+        core = Layout.id(in.getStringOr("core", ""), ns);
+        board = Layout.id(in.getStringOr("board", ""), ns);
+        drive = Layout.id(in.getStringOr("drive", ""), ns);
+        worktop = Layout.id(in.getStringOr("worktop", ""), ns);
+        looseUpgrade = Layout.id(in.getStringOr("loose_upgrade", ""), ns);
         upgrades.clear();
-        upgrades.addAll(in.read("upgrades", Stacks.OPTIONAL_CODEC.listOf()).orElse(List.of()));
-        loose = in.getBooleanOr("loose", false);
+        upgrades.addAll(Layout.ids(in.getStringOr("upgrades", ""), ns));
     }
 
     @Override
     protected void saveAdditional(ValueOutput out) {
-        MachineParts.put(out, "core", core);
-        MachineParts.put(out, "board", board);
-        MachineParts.put(out, "panels", panels);
-        MachineParts.put(out, "worktop", worktop);
-        if (!upgrades.isEmpty()) out.store("upgrades", Stacks.OPTIONAL_CODEC.listOf(), upgrades);
-        out.putBoolean("loose", loose);
+        out.putInt(Layout.KEY, Layout.CURRENT);
+        out.putString("worktop", Layout.str(worktop));
+        out.putString("upgrades", Layout.join(upgrades));
+        out.putString("loose_upgrade", Layout.str(looseUpgrade));
+        out.putString("core", Layout.str(core));
+        out.putString("board", Layout.str(board));
+        out.putString("drive", Layout.str(drive));
     }
 
     @Override

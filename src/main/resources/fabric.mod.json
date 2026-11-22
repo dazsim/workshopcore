@@ -14,6 +14,9 @@
         "main": [
             "com.workshopcraft.workshopcore.fabric.WorkshopCoreFabric"
         ],
+        "preLaunch": [
+            "com.workshopcraft.workshopcore.fabric.WorkshopCorePreLaunch"
+        ],
         "client": [
             "com.workshopcraft.workshopcore.fabric.WorkshopCoreFabricClient"
         ]

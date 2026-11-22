@@ -1,3 +1,8 @@
 {
-  "values": []
+  "values": [
+    {
+      "id": "workshopcore:control_board",
+      "required": false
+    }
+  ]
 }

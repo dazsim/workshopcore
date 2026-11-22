@@ -1,3 +1,128 @@
 {
-  "values": []
+  "values": [
+    {
+      "id": "workshopcore:oak_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:spruce_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:birch_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:jungle_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:acacia_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:dark_oak_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:mangrove_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:cherry_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:pale_oak_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:bamboo_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:crimson_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:warped_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:white_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:orange_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:magenta_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:light_blue_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:yellow_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:lime_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:pink_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:gray_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:light_gray_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:cyan_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:purple_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:blue_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:brown_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:green_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:red_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:black_concrete_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:iron_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:copper_panels",
+      "required": false
+    },
+    {
+      "id": "workshopcore:steel_panels",
+      "required": false
+    }
+  ]
 }

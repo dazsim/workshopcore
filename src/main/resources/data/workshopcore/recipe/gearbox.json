@@ -1,0 +1,29 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "workshopcore:feature",
+      "feature": "gearbox"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "workshopcore:feature",
+      "feature": "gearbox"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": "#minecraft:planks",
+    "S": "minecraft:stick",
+    "I": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "PSP",
+    "SIS",
+    "PSP"
+  ],
+  "result": {
+    "id": "workshopcore:gearbox"
+  }
+}

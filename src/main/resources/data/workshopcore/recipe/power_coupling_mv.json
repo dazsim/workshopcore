@@ -1,0 +1,28 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "workshopcore:feature",
+      "feature": "power_coupling_mv"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "workshopcore:feature",
+      "feature": "power_coupling_mv"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:gold_ingot",
+    "L": "workshopcore:power_coupling_lv"
+  },
+  "pattern": [
+    "IGI",
+    "GLG"
+  ],
+  "result": {
+    "id": "workshopcore:power_coupling_mv"
+  }
+}

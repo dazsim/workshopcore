@@ -49,6 +49,7 @@ public class WorkshopCoreForge {
 
     public WorkshopCoreForge() {
         ForgeMachines.init();
+        ForgeFeatures.init(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         int id = 0;
         CHANNEL.messageBuilder(BackdropSyncPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(BackdropSyncPacket::write)
@@ -185,6 +186,7 @@ public class WorkshopCoreForge {
                     }
                 }
             }
+            ForgeFeatures.remap(event);
         }
     }
 }

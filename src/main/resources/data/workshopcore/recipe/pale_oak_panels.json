@@ -1,0 +1,28 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "workshopcore:feature",
+      "feature": "machine_parts",
+      "item": "minecraft:pale_oak_slab"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "workshopcore:feature",
+      "feature": "machine_parts",
+      "item": "minecraft:pale_oak_slab"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": "minecraft:pale_oak_slab"
+  },
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "result": {
+    "id": "workshopcore:pale_oak_panels"
+  }
+}

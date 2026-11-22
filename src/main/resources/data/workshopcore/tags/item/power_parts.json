@@ -1,0 +1,24 @@
+{
+  "values": [
+    {
+      "id": "workshopcore:power_coupling_lv",
+      "required": false
+    },
+    {
+      "id": "workshopcore:power_coupling_mv",
+      "required": false
+    },
+    {
+      "id": "workshopcore:power_coupling_hv",
+      "required": false
+    },
+    {
+      "id": "workshopcore:gearbox",
+      "required": false
+    },
+    {
+      "id": "workshopcore:engine",
+      "required": false
+    }
+  ]
+}

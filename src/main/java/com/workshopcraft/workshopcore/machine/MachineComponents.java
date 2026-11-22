@@ -1,0 +1,20 @@
+package com.workshopcraft.workshopcore.machine;
+
+import com.workshopcraft.workshopcore.machine.internal.CoreComponents;
+//? if >=1.20.5 {
+import net.minecraft.core.component.DataComponentType;
+//?} else {
+/*import com.workshopcraft.workshopcore.compat.component.DataComponentType;
+*///?}
+
+/**
+ * The item component types a machine item carries when mined. Core's own set uses workshopcore ids; a mod with its
+ * own saved items (Simple Machines) passes its own types. A null type is skipped. storageKey is the 1.20.1 NBT
+ * compound name for these values, e.g. "SimpleMachines".
+ */
+public record MachineComponents(DataComponentType<Integer> energy, DataComponentType<String> worktop,
+                                DataComponentType<String> upgrades, DataComponentType<String> drive,
+                                DataComponentType<String> board, String storageKey) {
+    public static final MachineComponents CORE = new MachineComponents(CoreComponents.ENERGY, CoreComponents.WORKTOP,
+            CoreComponents.UPGRADES, CoreComponents.DRIVE, CoreComponents.BOARD, CoreComponents.STORAGE);
+}

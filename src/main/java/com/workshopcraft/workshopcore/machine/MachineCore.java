@@ -1,24 +1,32 @@
 package com.workshopcraft.workshopcore.machine;
 
+import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 
-/** The part that decides which machine a chassis becomes. Register with {@link Assembly#registerCore}. */
+/**
+ * The part that decides which machine a chassis becomes. Register with {@link Assembly#registerCore}. The id's
+ * path is the chassis "core" block state value.
+ */
 public final class MachineCore {
     private final Identifier id;
     private final Supplier<? extends Block> machine;
     private final int upgradeSlots;
-    private final Drive drive;
+    private final Drive defaultDrive;
     private final Predicate<MachineUpgrade> accepts;
+    private final Predicate<PowerPart> acceptsPower;
+    private final UpgradeRule refusal;
 
     private MachineCore(Builder b) {
         this.id = b.id;
         this.machine = b.machine;
         this.upgradeSlots = b.upgradeSlots;
-        this.drive = b.drive;
+        this.defaultDrive = b.defaultDrive;
         this.accepts = b.accepts;
+        this.acceptsPower = b.acceptsPower;
+        this.refusal = b.refusal;
     }
 
     public static Builder builder(Identifier id, Supplier<? extends Block> machine) {
@@ -29,6 +37,11 @@ public final class MachineCore {
         return id;
     }
 
+    /** The chassis "core" block state value. */
+    public String name() {
+        return id.getPath();
+    }
+
     public Block machine() {
         return machine.get();
     }
@@ -37,21 +50,37 @@ public final class MachineCore {
         return upgradeSlots;
     }
 
-    /** Drive used when no fitted upgrade supplies one. */
-    public Drive drive() {
-        return drive;
+    /** Drive for a finished machine with no power part saved, e.g. one from an older save or placed in creative. */
+    public Drive defaultDrive() {
+        return defaultDrive;
     }
 
     public boolean accepts(MachineUpgrade upgrade) {
         return accepts.test(upgrade);
     }
 
+    public boolean acceptsPower(PowerPart part) {
+        return acceptsPower.test(part);
+    }
+
+    /** A translation key if this core refuses the upgrade, after Core's own checks; null if it fits. */
+    public String refusal(List<MachineUpgrade> fitted, MachineUpgrade candidate) {
+        return refusal == null ? null : refusal.refuse(this, fitted, candidate);
+    }
+
+    @FunctionalInterface
+    public interface UpgradeRule {
+        String refuse(MachineCore core, List<MachineUpgrade> fitted, MachineUpgrade candidate);
+    }
+
     public static final class Builder {
         private final Identifier id;
         private final Supplier<? extends Block> machine;
         private int upgradeSlots = 2;
-        private Drive drive = Drives.CRANK;
+        private Drive defaultDrive = Drives.ENERGY;
         private Predicate<MachineUpgrade> accepts = u -> true;
+        private Predicate<PowerPart> acceptsPower = p -> true;
+        private UpgradeRule refusal;
 
         private Builder(Identifier id, Supplier<? extends Block> machine) {
             this.id = id;
@@ -63,13 +92,25 @@ public final class MachineCore {
             return this;
         }
 
-        public Builder drive(Drive drive) {
-            this.drive = drive;
+        public Builder defaultDrive(Drive drive) {
+            this.defaultDrive = drive;
             return this;
         }
 
         public Builder accepts(Predicate<MachineUpgrade> accepts) {
             this.accepts = accepts;
+            return this;
+        }
+
+        /** Which power parts fit this core. Default: all. */
+        public Builder acceptsPower(Predicate<PowerPart> acceptsPower) {
+            this.acceptsPower = acceptsPower;
+            return this;
+        }
+
+        /** Extra upgrade rules returning your own translation keys, e.g. Simple Machines' module rules. */
+        public Builder upgradeRule(UpgradeRule rule) {
+            this.refusal = rule;
             return this;
         }
 
