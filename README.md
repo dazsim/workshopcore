@@ -530,7 +530,7 @@ Clicks, server side, in order:
 - Sneak, empty hand: each `sneakEmptyHand`, then the menu. `menuFirst()` opens the menu first.
 - Screwdriver: sneak disassembles; then each `MachineInteraction.screwdriver`; then, on an `owned()` machine, the owner toggles private; then, if the machine has output slots, the clicked side's auto-output.
 
-`height(2)` adds a dummy upper half. Placing or finishing needs the space above, otherwise the chassis says "needs the space above it". Breaking either half removes both; only the lower half has the block entity and drops (loot condition `half=lower`). Clicks, the screwdriver and the comparator on the upper half go to the lower one.
+`height(2)` adds a dummy upper half. Placing or finishing needs the space above, otherwise the chassis says "needs the space above it". The upper half must fit below the build limit and in replaceable space, or placement is refused. Breaking either half removes both; breaking the upper half breaks the lower one with the player's tool, so the lower half drops per its loot table (condition `half=lower`) and nothing drops in creative. Only the lower half has the block entity. Two-high machines cannot be pushed by pistons. Clicks, the screwdriver and the comparator on the upper half go to the lower one.
 
 #### Machine block entities
 
@@ -568,13 +568,13 @@ Menus: `MachineMenuData` (`menuData()`) has 7 slots: `PROGRESS`, `TOTAL`, `ENERG
 
 #### Loot tables
 
-`MachineLoot.builder("yourmod:grinder").properties(block.lootProperties()).height2().keepPartsWithoutTool().components(...).rootKey("YourKey").json(legacy)` writes the machine loot table. It also runs from the jar:
+`MachineLoot.builder("yourmod:grinder").properties(block.lootProperties()).height2().tool("pickaxe").components(...).rootKey("YourKey").json(legacy)` writes the machine loot table. It also runs from the jar:
 
 ```
-java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--keep-parts] [--legacy] [--components a,b] [--root Key]
+java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--tool pickaxe|#ns:tag|none] [--format 1.20.1|1.21|26.3] [--components a,b] [--root Key]
 ```
 
-The default follows Simple Machines: the pool needs a pickaxe (`match_tool #minecraft:pickaxes`). The machine drops as one item keeping its parts and energy; contents spill. 26.x and 1.21.1 use `copy_components` (default: `workshopcore:energy`, `worktop`, `upgrades`, `drive`, `board`). 1.20.1 (`--legacy`) uses `copy_nbt` with the root key (`WorkshopCore` by default), which the machine reads when placed. `copy_state` lists the given properties. A chassis needs a plain self-drop table; it adds its fitted parts itself.
+By default the machine drops with any tool or none. `--tool` (or `tool(...)`) adds `match_tool` on a tag: `pickaxe` means `#minecraft:pickaxes`. `--format` picks the loot syntax; `--legacy` is short for 1.20.1 and `26.3` writes the 26.3 field names. The machine drops as one item keeping its parts and energy; contents spill. 26.x and 1.21.1 use `copy_components` (default: `workshopcore:energy`, `worktop`, `upgrades`, `drive`, `board`). 1.20.1 uses `copy_nbt` with the root key (`WorkshopCore` by default), which the machine reads when placed. `copy_state` lists the given properties. A chassis needs a plain self-drop table; it adds its fitted parts itself.
 
 Call `Machines.expose(...)` from mod init for every machine type, as before.
 
@@ -586,7 +586,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - `ChassisBlock`/`MachineBlock` property getters return `Property<String>`; use `coreValues()` and `panelValues()` for the lists.
 - `Machines.expose`, `MachineBlock.builder` and `Assembly.disassemble` take `MachineBlockEntity` types.
 - Menus: read `MachineMenuData` from `menuData()` (the shim keeps the old `data`).
-- Loot: regenerate with `MachineLoot`; the pickaxe rule is new.
+- Loot: regenerate with `MachineLoot`; add `--tool pickaxe` to keep a pickaxe requirement.
 - A firebox or crank machine no longer exposes energy.
 
 #### Energy and transfer
