@@ -15,21 +15,24 @@ public enum Voltage {
     MV(1, 8000),
     HV(2, 64000);
 
-    /** How Core judges energy from other mods' cables, which carries no voltage. Given the FE offered this tick. */
+    /**
+     * How Core judges energy from other mods' cables, which carries no voltage. Given the average FE offered per tick
+     * on one side over the last {@link CoreConfig#foreignWindowSeconds}.
+     */
     @FunctionalInterface
     public interface Foreign {
-        Voltage of(int offeredThisTick);
+        Voltage of(int averagePerTick);
     }
 
-    /** Foreign energy always counts as LV (Simple Machines' rule today). */
-    public static final Foreign FOREIGN_LV = offered -> LV;
-    /** Foreign energy counts by the FE offered in one tick: up to 1000 LV, up to 8000 MV, more HV. */
-    public static final Foreign FOREIGN_BY_RATE = Voltage::ofRate;
+    /** Foreign energy always counts as LV (Simple Machines' old rule). */
+    public static final Foreign FOREIGN_LV = average -> LV;
+    /** The default: by average FE/t with {@link CoreConfig#foreignHeadroomPercent} headroom (1250 LV, 10000 MV, more HV at 25%). */
+    public static final Foreign FOREIGN_BY_RATE = Voltage::ofAverage;
 
     /** Whether {@link #blow} breaks terrain. Default no; Simple Machines installs its config here. */
     public static BiPredicate<ServerLevel, BlockPos> breaksTerrain = (level, pos) -> false;
-    /** The switch for foreign energy. Default {@link #FOREIGN_LV}; {@link #FOREIGN_BY_RATE} is the threshold mode. */
-    public static Foreign foreignTier = FOREIGN_LV;
+    /** The switch for foreign energy. Default {@link #FOREIGN_BY_RATE}; {@link #FOREIGN_LV} counts everything as LV. */
+    public static Foreign foreignTier = FOREIGN_BY_RATE;
 
     private final int tier;
     private final int rate;
@@ -61,6 +64,13 @@ public enum Voltage {
     public static Voltage ofRate(int fePerTick) {
         if (fePerTick <= LV.rate) return LV;
         return fePerTick <= MV.rate ? MV : HV;
+    }
+
+    /** Like {@link #ofRate} with {@link CoreConfig#foreignHeadroomPercent} added to each limit. */
+    public static Voltage ofAverage(int averagePerTick) {
+        final long h = 100L + CoreConfig.foreignHeadroomPercent;
+        if (averagePerTick * 100L <= LV.rate * h) return LV;
+        return averagePerTick * 100L <= MV.rate * h ? MV : HV;
     }
 
     /** Removes the block at pos and explodes there with power 2. */

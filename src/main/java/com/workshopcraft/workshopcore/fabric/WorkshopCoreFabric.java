@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 public class WorkshopCoreFabric implements ModInitializer {
     @Override
     public void onInitialize() {
+        com.workshopcraft.workshopcore.machine.CoreConfig.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
         //? if >=26.1 {
         net.minecraft.core.Registry.register(net.minecraft.core.registries.BuiltInRegistries.TICKET_TYPE,
                 com.workshopcraft.workshopcore.compat.ChunkTickets.ID,

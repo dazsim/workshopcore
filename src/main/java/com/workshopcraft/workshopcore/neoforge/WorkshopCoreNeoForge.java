@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 @Mod(WorkshopCore.MOD_ID)
 public class WorkshopCoreNeoForge {
     public WorkshopCoreNeoForge(IEventBus modBus) {
+        com.workshopcraft.workshopcore.machine.CoreConfig.load(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get());
         //? if >=26.1 {
         modBus.addListener((net.neoforged.neoforge.registries.RegisterEvent e) ->
                 e.register(net.minecraft.core.registries.Registries.TICKET_TYPE, h ->

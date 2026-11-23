@@ -185,7 +185,9 @@ public final class FabricMachines {
         private final MachineBlockEntity machine;
         private final EnergyBuffer buffer;
         private final Direction side;
+        private static final int MAX_OFFER = 0x3FFFFFFF;
         private boolean over;
+        private int offered;
 
         public Energy(MachineBlockEntity machine, Direction side) {
             this.machine = machine;
@@ -206,8 +208,9 @@ public final class FabricMachines {
         @Override
         public long insert(long amount, TransactionContext tx) {
             if (!supportsInsertion()) return 0;
-            if (machine.overvolts(side, machine.foreignTier((int) Math.min(Integer.MAX_VALUE, amount), true))) {
-                updateSnapshots(tx);
+            updateSnapshots(tx);
+            offered = (int) Math.min(MAX_OFFER, (long) offered + Math.max(0, (int) Math.min(Integer.MAX_VALUE, amount)));
+            if (machine.overvolts(side, machine.foreignTier(side, offered))) {
                 over = true;
                 return 0;
             }
@@ -240,18 +243,21 @@ public final class FabricMachines {
 
         @Override
         protected Long createSnapshot() {
-            return (buffer.energy & 0xFFFFFFFFL) | (over ? 1L << 32 : 0);
+            return (buffer.energy & 0xFFFFFFFFL) | (over ? 1L << 32 : 0) | (long) offered << 33;
         }
 
         @Override
         protected void readSnapshot(Long snapshot) {
             buffer.energy = (int) (long) snapshot;
             over = (snapshot >> 32 & 1) != 0;
+            offered = (int) (snapshot >>> 33);
         }
 
         @Override
         protected void onFinalCommit() {
             buffer.changed();
+            if (offered > 0) machine.countForeign(side, offered);
+            offered = 0;
             if (over) {
                 over = false;
                 machine.overvoltageHit();

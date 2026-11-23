@@ -75,8 +75,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
     private int boost;
     private int pushStart;
     private long overUntil;
-    private long foreignTick = -1;
-    private int foreignOffered;
+    private final ForeignWindow[] foreign = new ForeignWindow[7];
     private int redstone;
     private int capState = -1;
     private Boolean hasOutputs;
@@ -470,19 +469,67 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     /** Energy in from another mod's cable, which carries no voltage: judged by {@link Voltage#foreignTier}. Loaders call this. */
     public int receiveForeign(Direction side, int amount, boolean simulate) {
-        return receiveAtVoltage(side, foreignTier(amount, !simulate), amount, simulate);
+        final int tier = foreignTier(side, amount);
+        if (!simulate) countForeign(side, amount);
+        return receiveAtVoltage(side, tier, amount, simulate);
     }
 
-    /** Tier of foreign energy offering amount now, from {@link Voltage#foreignTier}. count adds amount to this tick's total. */
-    public int foreignTier(int amount, boolean count) {
-        final long t = level == null ? 0 : level.getGameTime();
-        if (t != foreignTick) {
-            foreignTick = t;
-            foreignOffered = 0;
+    /**
+     * Tier of foreign energy on side if amount more were offered this tick: {@link Voltage#foreignTier} of the average
+     * FE/t over the window. -1 (never over) until the side's window has filled.
+     */
+    public int foreignTier(Direction side, int amount) {
+        final ForeignWindow w = window(side);
+        if (w.filled < w.slots.length) return -1;
+        final long avg = (w.sum + Math.max(0, amount)) / w.slots.length;
+        return Voltage.foreignTier.of((int) Math.min(Integer.MAX_VALUE, avg)).tier();
+    }
+
+    /** Adds amount to the FE offered on side this tick. Loaders call this when an offer is final. */
+    public void countForeign(Direction side, int amount) {
+        final ForeignWindow w = window(side);
+        if (amount <= 0) return;
+        w.slots[(int) (w.last % w.slots.length)] += amount;
+        w.sum += amount;
+    }
+
+    private ForeignWindow window(Direction side) {
+        final int i = side == null ? 6 : side.ordinal();
+        final int n = CoreConfig.foreignWindowTicks();
+        ForeignWindow w = foreign[i];
+        if (w == null || w.slots.length != n) w = foreign[i] = new ForeignWindow(n);
+        w.roll(level == null ? 0 : level.getGameTime());
+        return w;
+    }
+
+    /** Per side FE offered in each of the last n ticks. A gap of a whole window starts it again, as a new connection. */
+    private static final class ForeignWindow {
+        final long[] slots;
+        long sum;
+        long last = Long.MIN_VALUE;
+        int filled;
+
+        ForeignWindow(int n) {
+            slots = new long[n];
         }
-        final int offered = (int) Math.min(Integer.MAX_VALUE, (long) foreignOffered + Math.max(0, amount));
-        if (count) foreignOffered = offered;
-        return Voltage.foreignTier.of(offered).tier();
+
+        void roll(long now) {
+            if (now == last) return;
+            final long gap = now - last;
+            if (last == Long.MIN_VALUE || gap < 0 || gap >= slots.length) {
+                java.util.Arrays.fill(slots, 0);
+                sum = 0;
+                filled = 1;
+            } else {
+                for (long t = last + 1; t <= now; t++) {
+                    final int k = (int) (t % slots.length);
+                    sum -= slots[k];
+                    slots[k] = 0;
+                }
+                filled = (int) Math.min(slots.length, filled + gap);
+            }
+            last = now;
+        }
     }
 
     /** Applies the overvoltage rule once: {@link #blow} for BLOW, the refused state for REFUSE. */

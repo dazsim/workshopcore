@@ -27,6 +27,7 @@ import java.util.concurrent.Executor;
 public class WorkshopCoreFabric implements ModInitializer {
     @Override
     public void onInitialize() {
+        com.workshopcraft.workshopcore.machine.CoreConfig.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
         initBackdrops();
         initHazards();
         initScrewdrivers();

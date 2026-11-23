@@ -1,0 +1,62 @@
+package com.workshopcraft.workshopcore.machine;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+/**
+ * Core's server settings, read from config/workshopcore-server.properties when the mod loads (written with defaults if
+ * missing). Only the server reads them; nothing is synced to clients.
+ */
+public final class CoreConfig {
+    public static final String FILE = "workshopcore-server.properties";
+
+    /** Window for judging foreign energy, in seconds (1-20). A side is not judged until its window has filled. */
+    public static volatile int foreignWindowSeconds = 4;
+    /** Headroom added to the LV and MV limits for foreign energy, in percent (0-100). */
+    public static volatile int foreignHeadroomPercent = 25;
+
+    private CoreConfig() {
+    }
+
+    public static int foreignWindowTicks() {
+        return foreignWindowSeconds * 20;
+    }
+
+    /** Reads dir/{@link #FILE}, clamping each value to its range, and writes the file back with every key. */
+    public static void load(Path dir) {
+        final Path file = dir.resolve(FILE);
+        final Properties p = new Properties();
+        if (Files.isRegularFile(file)) {
+            try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                p.load(r);
+            } catch (IOException | IllegalArgumentException ignored) {
+            }
+        }
+        foreignWindowSeconds = read(p, "foreignWindowSeconds", 4, 1, 20);
+        foreignHeadroomPercent = read(p, "foreignHeadroomPercent", 25, 0, 100);
+        try {
+            Files.createDirectories(dir);
+            try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+                w.write("# Workshop Core server settings\n");
+                w.write("# Energy from other mods' cables is judged per side on its average FE/t over this many seconds (1-20).\n");
+                w.write("foreignWindowSeconds=" + foreignWindowSeconds + "\n");
+                w.write("# Headroom on the LV (1000) and MV (8000) limits for that average, in percent (0-100).\n");
+                w.write("foreignHeadroomPercent=" + foreignHeadroomPercent + "\n");
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static int read(Properties p, String key, int def, int min, int max) {
+        try {
+            return Math.max(min, Math.min(max, Integer.parseInt(p.getProperty(key, "").trim())));
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+}

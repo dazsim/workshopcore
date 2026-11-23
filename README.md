@@ -569,7 +569,29 @@ Fuel drives: `FuelDrive.builder().burn(Burn.VANILLA | WHILE_WORKING | UNTIL_FULL
 
 Cables call `receiveAtVoltage(side, sentTier, amount, simulate)`. Above the working voltage the core's `Overvoltage` applies: `BLOW` (the default) calls `blow(level)`, which clears the contents and calls `Voltage.blow(level, pos)` (removes the block and explodes with power 2; terrain breaks only if `Voltage.breaksTerrain` says so, default no). `REFUSE` takes nothing, skips its work steps and shows `overvolted()` (and `MachineMenuData.overvoltage(data)`) until the supply drops. `overvolts(side, tier)` is the check on its own; `overvoltageHit()` applies the rule once.
 
-Core producers push at their own level: `pushEnergy` (each tick, to `energyOut` sides) goes through `receiveAtVoltage` for a Core machine next door. Energy from other mods' cables carries no level. Loaders pass it to `receiveForeign(side, amount, simulate)`, which asks `Voltage.foreignTier` with the FE offered to the machine this tick. The default, `Voltage.FOREIGN_LV`, counts all of it as LV (Simple Machines' rule today), so it never overvolts. `Voltage.FOREIGN_BY_RATE` is the threshold mode: up to 1000 FE in a tick is LV, up to 8000 MV, more HV (`Voltage.ofRate`). Switching is one line: `Voltage.foreignTier = Voltage.FOREIGN_BY_RATE;`. On Fabric and NeoForge 26.x, where inserts are transactional, the overvoltage rule runs when the transaction commits, so a simulated or aborted insert never blows a machine.
+Core producers push at their own level: `pushEnergy` (each tick, to `energyOut` sides) goes through `receiveAtVoltage` for a Core machine next door, at its declared tier with no averaging.
+
+Energy from other mods' cables carries no level. Loaders pass it to `receiveForeign(side, amount, simulate)`, which judges it per side so that a spike does not take out a factory:
+
+- Each side keeps the FE offered in each of the last `foreignWindowSeconds` (default 4 s, 80 ticks). The tier comes from `Voltage.foreignTier` given the average FE/t over that window, counting the offer being made.
+- The default, `Voltage.FOREIGN_BY_RATE` (`Voltage.ofAverage`), adds `foreignHeadroomPercent` (default 25%) to the LV and MV limits: an average up to 1250 is LV, up to 10000 MV, anything above is HV. So a 1250 average is fine on an LV machine and 1251 is over; above 10000 is over on an MV machine.
+- A side is not judged until its window has filled: nothing blows in the first 4 s after the machine is placed or loaded, or after a cable connects. A side with no offers for a whole window starts again, as a new connection. The windows are not saved.
+- Within a tick the machine still takes no more than its intake (`EnergyBuffer.maxIn`). The window counts what was offered, not what went in.
+- `Voltage.FOREIGN_LV` counts all foreign energy as LV (it never overvolts); set `Voltage.foreignTier = Voltage.FOREIGN_LV;` to use it. `Voltage.ofRate(fePerTick)` is the plain 1000/8000 rule with no headroom.
+- `foreignTier(side, amount)` is the check on its own (-1 while the window fills); `countForeign(side, amount)` adds a final offer.
+- On Fabric and NeoForge 26.x, where inserts are transactional, the offer is counted and the overvoltage rule runs only when the transaction commits, so a simulated or aborted insert neither counts nor blows a machine. On NeoForge 1.21.1 and Forge 1.20.1 only non-simulated offers count.
+
+#### Core config
+
+Core reads `config/workshopcore-server.properties` when it loads, on every loader, and writes it back with defaults for any missing key. Only the server uses it; nothing is synced to clients. Values outside their range are clamped.
+
+| Key | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `foreignWindowSeconds` | 4 | 1-20 | Seconds of foreign energy averaged per side, and how long a new side goes unjudged |
+| `foreignHeadroomPercent` | 25 | 0-100 | Headroom on the 1000 (LV) and 8000 (MV) limits for that average |
+
+From code: `CoreConfig.foreignWindowSeconds`, `CoreConfig.foreignHeadroomPercent`, `CoreConfig.load(dir)`.
+
 
 #### Fluid tanks
 
@@ -580,6 +602,20 @@ Core producers push at their own level: `pushEnergy` (each tick, to `energyOut` 
 `FluidSides` holds per-side fluid rules, separate from the item outputs: `fills(side)`, `drains(side)`, `pushes(side)`, `setFill`, `setDrain`, `setPush`, `set(fillMask, drainMask, pushMask)`, `on(access, side)`. Default: fill and drain on all six sides, push on none.
 
 On a `MachineBlockEntity`: call `addTank(tank)` in the constructor. Then `tanks()`, `tank(i)`, `tankAccess()` (all tanks, no side rules), `fluidAccess(side)` (what pipes get: the tanks under `fluidSides()`; override it for a custom handler), `fluidSides()`, `tankMenuData()` and `fluidPushRate()` (mB per push, default 1000). Sides with `pushes` set push the tanks out every 8 ticks through `Transfer.pushFluid`. Tanks are saved in the Core layout, exposed on every loader by `Machines.expose`, synced to menus, and kept on the mined item through the `workshopcore:fluids` component (`MachineComponents.fluids`, "fluid_id@mB" per tank, comma separated). Infinite tanks are not saved. Disassembly spills them like the other contents: the fluid is lost.
+
+Generators use the same two shapes. A lava generator burns from an input tank that pipes and buckets fill:
+
+```java
+public final MachineTank lava = addTank(MachineTank.builder(4000).only(Fluids.LAVA).io(MachineTank.Io.INPUT).build());
+// in work(): if (lava.extract(burnMb, true) == burnMb) { lava.extract(burnMb, false); ... }
+```
+
+A water generator fills its own output tank, which pipes and buckets drain (and which `setPush` can push out):
+
+```java
+public final MachineTank water = addTank(MachineTank.builder(8000).only(Fluids.WATER).io(MachineTank.Io.OUTPUT).build());
+// in work() or tick: water.insert(Fluids.WATER, 50, false);
+```
 
 On any other block entity (D10, a plain `BaseEntityBlock`): keep a `MachineTank` (and a `FluidSides` if you like), save it yourself, and register the type once from mod init:
 
@@ -645,7 +681,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - A power part above the core's rating is refused at the power stage. An HV coupling no longer fits an LV core.
 - The working voltage is the fitted coupling's level (an LV coupling on an MV core runs at LV and blows on MV), else the core's rating.
 - `Overvoltage.IGNORE` and `CLAMP` are removed. Use `BLOW` (default) or `REFUSE`.
-- Loader energy handlers now go through `receiveForeign`, judged by `Voltage.foreignTier` (`FOREIGN_LV` by default, so nothing changes until it is switched).
+- Loader energy handlers now go through `receiveForeign`. Foreign energy is no longer always LV: by default it is judged per side on its 4 s average FE/t with 25% headroom (above 1250 overvolts an LV machine, above 10000 an MV one), after a 4 s grace period. Set `Voltage.foreignTier = Voltage.FOREIGN_LV;` for the old rule. See Voltage and Core config.
 - Gearbox and engine machines take no energy at all (`maxIn` is 0 when the drive does not use energy and the machine does not produce).
 - `pushEnergy` and `EnergyBuffer.pushToNeighbours` share the FE evenly between the sides that can take it, and rotate only over those. Before, they rotated over all six sides, so with three neighbours one got about 4 of 7 pushes. New loader hook `EnergyBuffer.probe` (installed by Core).
 - `MachineComponents` has a `fluids` type before `storageKey`. The 7 and 6 argument constructors still work and leave it null (tanks are then not kept on the item).
@@ -708,7 +744,7 @@ Everything in the 1.21.1 list applies, with these further differences:
 - On 1.21.1 (Fabric and NeoForge) and 1.20.1 Fabric, custom sky gradients render much darker than on 26.x. The purple test gradient looks nearly black.
 - Connected textures are only checked in game on 26.1.2. The other eight targets compile against each version's model API but have not been run yet.
 - 0.7.0 and earlier Forge 1.20.1 jars have no `pack.mcmeta`, so Forge logs "Missing metadata in pack mod:workshopcore" and skips the mod's resources, which also hides the screwdriver model. Fixed in 0.8.0; `check-jars.sh` now checks for it.
-- Machines: alpha.3 was run in game on 26.1.2 NeoForge (full set: fuel drives, fuel slot filter, result slots, panels on the item, private crank and screwdriver, redstone mode, particles, keepEnergyOnDisassemble, core item extras, explosions, loot tool, menu INFO, energy push, AssembledMachine), 26.1.2 Fabric (core subset), 26.2 NeoForge (assemble, mine, re-place), 1.20.1 Forge (assemble, mine, re-place) and 1.21.1 NeoForge (boot, parts and recipes load). 26.3 NeoForge was run as a server only. 1.21.1 Fabric, 26.2 Fabric, 26.3 Fabric and 1.20.1 Fabric are only compile checked. alpha.4 (fluid tanks, rated cores, REFUSE, foreign voltage, even energy push) is compile checked on all 10 targets and not yet run in game.
+- Machines: alpha.3 was run in game on 26.1.2 NeoForge (full set: fuel drives, fuel slot filter, result slots, panels on the item, private crank and screwdriver, redstone mode, particles, keepEnergyOnDisassemble, core item extras, explosions, loot tool, menu INFO, energy push, AssembledMachine), 26.1.2 Fabric (core subset), 26.2 NeoForge (assemble, mine, re-place), 1.20.1 Forge (assemble, mine, re-place) and 1.21.1 NeoForge (boot, parts and recipes load). 26.3 NeoForge was run as a server only. 1.21.1 Fabric, 26.2 Fabric, 26.3 Fabric and 1.20.1 Fabric are only compile checked. alpha.4 (fluid tanks, rated cores, REFUSE, foreign voltage averaging and config, even energy push) is compile checked on all 10 targets and not yet run in game.
 - The 0.6.1 Forge 1.20.1 jar is missing the mixin refmap reference and fails on a production client. Fixed in 0.7.0; bundle 0.7.0 or later on Forge 1.20.1.
 - The 1.20.1 Forge dedicated server is verified. A production 1.20.1 Forge client has not been tested yet.
 

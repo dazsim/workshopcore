@@ -48,6 +48,7 @@ public class WorkshopCoreForge {
             .simpleChannel();
 
     public WorkshopCoreForge() {
+        com.workshopcraft.workshopcore.machine.CoreConfig.load(net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get());
         ForgeMachines.init();
         ForgeFeatures.init(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         int id = 0;

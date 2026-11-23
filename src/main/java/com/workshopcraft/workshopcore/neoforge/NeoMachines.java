@@ -122,7 +122,9 @@ final class NeoMachines {
         private final MachineBlockEntity machine;
         private final EnergyBuffer buffer;
         private final Direction side;
+        private static final int MAX_OFFER = 0x3FFFFFFF;
         private boolean over;
+        private int offered;
 
         Handler(MachineBlockEntity machine, Direction side) {
             this.machine = machine;
@@ -143,8 +145,9 @@ final class NeoMachines {
         @Override
         public int insert(int amount, TransactionContext tx) {
             if (!machine.energyIn(side)) return 0;
-            if (machine.overvolts(side, machine.foreignTier(amount, true))) {
-                updateSnapshots(tx);
+            updateSnapshots(tx);
+            offered = (int) Math.min(MAX_OFFER, (long) offered + Math.max(0, amount));
+            if (machine.overvolts(side, machine.foreignTier(side, offered))) {
                 over = true;
                 return 0;
             }
@@ -167,18 +170,21 @@ final class NeoMachines {
 
         @Override
         protected Long createSnapshot() {
-            return (buffer.energy & 0xFFFFFFFFL) | (over ? 1L << 32 : 0);
+            return (buffer.energy & 0xFFFFFFFFL) | (over ? 1L << 32 : 0) | (long) offered << 33;
         }
 
         @Override
         protected void revertToSnapshot(Long snapshot) {
             buffer.energy = (int) (long) snapshot;
             over = (snapshot >> 32 & 1) != 0;
+            offered = (int) (snapshot >>> 33);
         }
 
         @Override
         protected void onRootCommit(Long original) {
             if (buffer.energy != (int) (long) original) buffer.changed();
+            if (offered > 0) machine.countForeign(side, offered);
+            offered = 0;
             if (over) {
                 over = false;
                 machine.overvoltageHit();
