@@ -79,7 +79,7 @@
   "item.workshopcore.power_coupling_mv": "MV Power Coupling",
   "item.workshopcore.power_coupling_hv": "HV Power Coupling",
   "item.workshopcore.gearbox": "Gearbox",
-  "item.workshopcore.engine": "Engine",
+  "item.workshopcore.engine": "Stirling Engine",
   "message.workshopcore.assembly.needs_assembly": "Fit a machine core first",
   "message.workshopcore.assembly.needs_board": "Needs a control board",
   "message.workshopcore.assembly.needs_power": "Needs a power part",

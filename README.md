@@ -503,9 +503,9 @@ Or in code: `CoreFeatures.require(MOD_ID, CoreFeatures.GEARBOX, CoreFeatures.MAC
 
 #### Power parts
 
-Every machine needs a power part. `PowerPart.builder(id).drive(Drive).voltage(Voltage.LV|MV|HV|NONE).intake(fePerTick).capacityFloor(fe).build()`, registered with `PowerParts.register(part)` and tagged `#workshopcore:power_parts`. Core's parts (`PowerParts`): `COUPLING_LV/MV/HV` (energy, intake 1000/8000/64000 FE), `GEARBOX` (crank, LV) and `ENGINE` (furnace fuel, LV). Item ids `workshopcore:power_coupling_lv`, `_mv`, `_hv`, `workshopcore:gearbox`, `workshopcore:engine` are permanent.
+Every machine needs a power part. `PowerPart.builder(id).drive(Drive).voltage(Voltage.LV|MV|HV|NONE).intake(fePerTick).capacityFloor(fe).build()`, registered with `PowerParts.register(part)` and tagged `#workshopcore:power_parts`. Core's parts (`PowerParts`): `COUPLING_LV/MV/HV` (energy, intake 1000/8000/64000 FE), `GEARBOX` (crank, LV) and `ENGINE`, the Stirling Engine (furnace fuel, LV). Item ids `workshopcore:power_coupling_lv`, `_mv`, `_hv`, `workshopcore:gearbox`, `workshopcore:engine` are permanent.
 
-Tags: `#workshopcore:power_parts` (every power part) and `#workshopcore:drives/fuel` (`PowerParts.FUEL_DRIVES`, fuel-burning power parts). Core puts its engine in `drives/fuel` (present only when the `engine` feature is on); Simple Machines adds its furnace assembly and More Foods its firebox. Any item in `drives/fuel` fits at the power stage as an LV `Drives.FUEL` part, with no `PowerParts.register` needed; a registered part wins over the tag. There are no crank or energy drive tags; use `#workshopcore:power_parts` and the part's `drive()`.
+Tags: `#workshopcore:power_parts` (every power part) and `#workshopcore:drives/fuel` (`PowerParts.FUEL_DRIVES`, fuel-burning power parts). Core puts its Stirling Engine in `drives/fuel` (present only when the `engine` feature is on); Simple Machines adds its furnace assembly and More Foods its firebox. Any item in `drives/fuel` fits at the power stage as an LV `Drives.FUEL` part, with no `PowerParts.register` needed; a registered part wins over the tag. There are no crank or energy drive tags; use `#workshopcore:power_parts` and the part's `drive()`.
 
 #### Assembly
 
