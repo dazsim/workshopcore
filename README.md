@@ -548,7 +548,9 @@ Sizes are worked out when parts change, not every tick:
 
 Saved keys (Simple Machines' layout): `wc_layout` (1), `Items`, `energy`, `progress`, `total`, `worktop`, `panels`, `upgrades`, `drive`, `board`, `drive_ticks`, `drive_total`, `outputs`, `redstone`, `owner`, `private` (the last three only when set). Auto-output runs every 8 ticks, staggered by position, only while some side is on.
 
-`ProcessMachine<R>` is the recipe helper. R is whatever the mod matches with (a `RecipeHolder` of its own `RecipeType`, a record). Implement `findRecipe(level)`, `recipeTime(r)`, `outputs(r)` (stacks that must fit) and `consume(r)`. Optional: `results(r, level)` for random byproducts (what does not fit drops), `resultSlot(r, index)` to send result i to one output slot (default -1, the first slot that fits; More Foods uses `i == 0 ? 3 : 4` so a byproduct never lands in the main slot), `matches(r, level)` for a cheap recheck, `stepCost(r)`. The recipe is cached until an input slot changes, and progress resets when the recipe changes.
+`ProcessMachine<R>` is the recipe helper. R is whatever the mod matches with (a `RecipeHolder` of its own `RecipeType`, a record). Implement `findRecipe(level)`, `recipeTime(r)`, `outputs(r)` (stacks that must fit) and `consume(r)`. Optional: `results(r, level)` for random byproducts (what does not fit drops), `resultSlot(r, index)` to send result i to one output slot (default -1, the first slot that fits; More Foods uses `i == 0 ? 3 : 4` so a byproduct never lands in the main slot), `matches(r, level)` for a cheap recheck, `stepCost(r)`. The recipe is cached until an input slot's item or count changes (a stack grown in place by a menu, hopper or pipe counts too), so recipes that need a count are found as soon as the stack is big enough. Progress resets only when the recipe changes.
+
+On 26.x an empty ingredient in a recipe JSON (such as `[]`) makes the server refuse to load, rather than skipping that recipe. Give every ingredient at least one item or a tag.
 
 Menus: `MachineMenuData` (`menuData()`) has 9 slots: `PROGRESS`, `TOTAL`, `ENERGY_LO`/`HI`, `CAPACITY_LO`/`HI`, `GAUGE` (0..1000), `MODE` (`menuMode()`, the redstone mode by default) and `INFO` (`menuInfo()`, Simple Machines' layout: upgrade counts in bits 0 to 7 from `menuUpgrades()`, voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends). Read them with `MachineMenuData.energy(data)`, `capacity(data)`, `progress(data)`, `gauge(data)`, `upgrades(data)`, `voltage(data)` and `sendsOnly(data)`. Use a `SimpleContainerData(MachineMenuData.COUNT)` on the client.
 
@@ -584,7 +586,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 
 #### Migrating from alpha.1b
 
-- Extend `ProcessMachine<R>` (or keep `WorkBlockEntity` for now). `workTime` and `finishWork` become `findRecipe`, `recipeTime`, `outputs` and `consume`. `energyPerTick()` is now `energyPerStep()`.
+- Extend `ProcessMachine<R>`. `workTime` and `finishWork` become `findRecipe`, `recipeTime`, `outputs` and `consume`. `energyPerTick()` is now `energyPerStep()`.
 - `Drive.run(machine, level, cost)` becomes `tryStep(machine, cost)`, and `level(machine)` becomes `gauge(machine)`. Drives take a `MachineBlockEntity`.
 - `MachineUpgrade.speed(percent)` and `storage(percent)` become `extraHalfSteps`, `storageAdd` and `intakeAdd`. `speed()` and `storage()` on the machine are gone.
 - `ChassisBlock`/`MachineBlock` property getters return `Property<String>`; use `coreValues()` and `panelValues()` for the lists.
@@ -603,6 +605,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - Behaviour change since alpha.1 (for changelogs): a fully wound crank shows "Fully wound" instead of opening the menu. Sneak with an empty hand to open it.
 - `allowNoBoard()` was not added: More Foods keeps the control board on its kitchen machines and no other consumer needs it.
 - A firebox or crank machine no longer exposes energy.
+- `ProcessMachine` searches for a recipe again when an input count changes, not only the item, so counted recipes no longer stick on "no recipe" when a stack grows. `onInputChanged` also fires on count changes through `setItem`.
 
 #### Energy and transfer
 

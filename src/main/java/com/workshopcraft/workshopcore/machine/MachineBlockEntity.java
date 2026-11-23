@@ -118,7 +118,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         return true;
     }
 
-    /** Called when an input slot's item changes through the container. */
+    /** Called when an input slot's item or count changes through the container. */
     protected void onInputChanged(int slot) {
     }
 
@@ -696,7 +696,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
     @Override
     public void setItem(int slot, ItemStack stack) {
         final ItemStack old = getItem(slot);
-        final boolean changed = isInput(slot) && !same(old, stack);
+        final boolean changed = isInput(slot) && (!same(old, stack) || old.getCount() != stack.getCount());
         super.setItem(slot, stack);
         if (changed) onInputChanged(slot);
     }

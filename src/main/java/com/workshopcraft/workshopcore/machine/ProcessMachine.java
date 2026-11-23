@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -12,13 +13,16 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * Recipe machine on {@link MachineBlockEntity}. R is whatever the mod matches with: a RecipeHolder of its own
  * RecipeType, a plain recipe record, anything. Core assumes no recipe shape: the mod supplies the match, the time,
- * the results (byproducts allowed) and how inputs are used. The found recipe is cached until an input slot changes;
+ * the results (byproducts allowed) and how inputs are used. The found recipe is cached until an input slot's item or
+ * count changes (also when a stack is grown in place);
  * progress resets when the recipe changes. Job time is round(time / tier speed); each step costs the same.
  */
 public abstract class ProcessMachine<R> extends MachineBlockEntity {
     private R recipe;
     private boolean dirty = true;
     private boolean known;
+    private Item[] seenItem = new Item[0];
+    private int[] seenCount = new int[0];
 
     protected ProcessMachine(BlockEntityType<?> type, BlockPos pos, BlockState state, int size, int energyCapacity, int maxEnergyIn) {
         super(type, pos, state, size, energyCapacity, maxEnergyIn);
@@ -74,6 +78,7 @@ public abstract class ProcessMachine<R> extends MachineBlockEntity {
 
     /** The cached recipe, refreshed after an input change. */
     public R recipe(ServerLevel level) {
+        if (inputsMoved()) dirty = true;
         if (dirty) {
             dirty = false;
             final R found = findRecipe(level);
@@ -87,6 +92,27 @@ public abstract class ProcessMachine<R> extends MachineBlockEntity {
             known = true;
         }
         return recipe;
+    }
+
+    private boolean inputsMoved() {
+        final int n = getContainerSize();
+        if (seenCount.length != n) {
+            seenItem = new Item[n];
+            seenCount = new int[n];
+        }
+        boolean moved = false;
+        for (int i = 0; i < n; i++) {
+            if (!isInput(i)) continue;
+            final ItemStack s = getItem(i);
+            final Item item = s.isEmpty() ? null : s.getItem();
+            final int count = s.isEmpty() ? 0 : s.getCount();
+            if (item != seenItem[i] || count != seenCount[i]) {
+                seenItem[i] = item;
+                seenCount[i] = count;
+                moved = true;
+            }
+        }
+        return moved;
     }
 
     /** Forces a new search next step. */
