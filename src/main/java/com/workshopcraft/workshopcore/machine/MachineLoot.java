@@ -16,7 +16,7 @@ import java.util.stream.Stream;
  * {@code java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--tool pickaxe|none] [--any-tool] [--resources dir] [--format 1.20.1|1.21|26.3] [--no-explosion] [--components a,b] [--root Key]}
  */
 public final class MachineLoot {
-    public static final List<String> CORE_COMPONENTS = List.of("workshopcore:energy", "workshopcore:worktop", "workshopcore:upgrades", "workshopcore:drive", "workshopcore:board", "workshopcore:panels");
+    public static final List<String> CORE_COMPONENTS = List.of("workshopcore:energy", "workshopcore:worktop", "workshopcore:upgrades", "workshopcore:drive", "workshopcore:board", "workshopcore:panels", "workshopcore:fluids");
 
     private final String block;
     private final List<String> properties = new ArrayList<>();

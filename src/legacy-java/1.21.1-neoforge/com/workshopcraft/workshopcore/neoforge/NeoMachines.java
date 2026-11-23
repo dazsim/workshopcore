@@ -1,6 +1,9 @@
 package com.workshopcraft.workshopcore.neoforge;
 
 import com.workshopcraft.workshopcore.machine.EnergyBuffer;
+import com.workshopcraft.workshopcore.machine.FluidAccess;
+import com.workshopcraft.workshopcore.machine.FluidTanks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import com.workshopcraft.workshopcore.machine.Transfer;
 import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
 import java.util.function.Predicate;
@@ -37,6 +40,10 @@ final class NeoMachines {
         EnergyBuffer.pusher = (level, pos, side, amount) -> {
             final IEnergyStorage s = cap(level, pos, side, Capabilities.EnergyStorage.BLOCK);
             return s == null || !s.canReceive() ? 0 : s.receiveEnergy(amount, false);
+        };
+        EnergyBuffer.probe = (level, pos, side, amount) -> {
+            final IEnergyStorage s = cap(level, pos, side, Capabilities.EnergyStorage.BLOCK);
+            return s == null || !s.canReceive() ? 0 : s.receiveEnergy(amount, true);
         };
         Transfer.lookup = (level, pos, side) -> cap(level, pos, side, Capabilities.ItemHandler.BLOCK) != null;
         Transfer.mover = (level, from, fromSide, to, toSide, max, filter, moved) -> {
@@ -75,11 +82,21 @@ final class NeoMachines {
 
     private static void capabilities(RegisterCapabilitiesEvent e) {
         for (Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> s : Machines.exposed()) register(e, s.get());
+        for (FluidTanks.Entry<?> entry : FluidTanks.exposed()) registerFluids(e, entry);
+    }
+
+    private static <T extends BlockEntity> void registerFluids(RegisterCapabilitiesEvent e, FluidTanks.Entry<T> entry) {
+        e.registerBlockEntity(Capabilities.FluidHandler.BLOCK, entry.type().get(), (be, side) -> fluid(entry.provider().get(be, side)));
+    }
+
+    private static IFluidHandler fluid(FluidAccess a) {
+        return a == null ? null : new Tanks(a);
     }
 
     private static <T extends MachineBlockEntity> void register(RegisterCapabilitiesEvent e, BlockEntityType<T> type) {
         e.registerBlockEntity(Capabilities.ItemHandler.BLOCK, type, (be, side) -> !be.exposed() ? null : side == null ? new InvWrapper(be) : new SidedInvWrapper(be, side));
         e.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, type, (be, side) -> be.energyExposed(side) ? be.energyHandle(side, Energy::new) : null);
+        e.registerBlockEntity(Capabilities.FluidHandler.BLOCK, type, (be, side) -> fluid(be.fluidAccess(side)));
     }
 
     static int moveItems(IItemHandler src, IItemHandler dst, int max, Predicate<ItemStack> filter) {
@@ -111,7 +128,7 @@ final class NeoMachines {
 
         @Override
         public int receiveEnergy(int max, boolean simulate) {
-            return machine.energyIn(side) ? buffer.receive(max, simulate) : 0;
+            return machine.energyIn(side) ? machine.receiveForeign(side, max, simulate) : 0;
         }
 
         @Override
@@ -137,6 +154,67 @@ final class NeoMachines {
         @Override
         public boolean canReceive() {
             return buffer.maxIn > 0 && machine.energyIn(side);
+        }
+    }
+
+    /** A FluidAccess as an IFluidHandler. Only plain fluids (no extra data) go in or out. */
+    static final class Tanks implements IFluidHandler {
+        private final FluidAccess a;
+
+        Tanks(FluidAccess a) {
+            this.a = a;
+        }
+
+        private static boolean plain(FluidStack s) {
+            return !s.isEmpty() && s.isComponentsPatchEmpty();
+        }
+
+        @Override
+        public int getTanks() {
+            return a.tanks();
+        }
+
+        @Override
+        public FluidStack getFluidInTank(int tank) {
+            final net.minecraft.world.level.material.Fluid f = a.fluid(tank);
+            return f == net.minecraft.world.level.material.Fluids.EMPTY ? FluidStack.EMPTY : new FluidStack(f, a.amount(tank));
+        }
+
+        @Override
+        public int getTankCapacity(int tank) {
+            return a.capacity(tank);
+        }
+
+        @Override
+        public boolean isFluidValid(int tank, FluidStack stack) {
+            return plain(stack) && a.valid(tank, stack.getFluid());
+        }
+
+        @Override
+        public int fill(FluidStack resource, FluidAction action) {
+            if (!plain(resource)) return 0;
+            final int n = a.fill(resource.getFluid(), resource.getAmount(), action.simulate());
+            if (n > 0 && action.execute()) a.changed();
+            return n;
+        }
+
+        @Override
+        public FluidStack drain(FluidStack resource, FluidAction action) {
+            if (!plain(resource)) return FluidStack.EMPTY;
+            return drained(resource.getFluid(), a.drain(resource.getFluid(), resource.getAmount(), action.simulate()), action);
+        }
+
+        @Override
+        public FluidStack drain(int maxDrain, FluidAction action) {
+            final net.minecraft.world.level.material.Fluid f = a.drainable();
+            if (f == net.minecraft.world.level.material.Fluids.EMPTY || maxDrain <= 0) return FluidStack.EMPTY;
+            return drained(f, a.drain(f, maxDrain, action.simulate()), action);
+        }
+
+        private FluidStack drained(net.minecraft.world.level.material.Fluid f, int n, FluidAction action) {
+            if (n <= 0) return FluidStack.EMPTY;
+            if (action.execute()) a.changed();
+            return new FluidStack(f, n);
         }
     }
 }

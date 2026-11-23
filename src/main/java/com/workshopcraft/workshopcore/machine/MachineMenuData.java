@@ -67,6 +67,11 @@ public final class MachineMenuData implements ContainerData {
         return (d.get(INFO) & 1 << 10) != 0;
     }
 
+    /** True while a REFUSE machine is fed above its voltage. */
+    public static boolean overvoltage(ContainerData d) {
+        return (d.get(INFO) & 1 << 13) != 0;
+    }
+
     /** What the fuel slot takes: {@link #FUEL_NONE}, {@link #FUEL_ANY} or {@link #FUEL_SOLID}. */
     public static int fuel(ContainerData d) {
         return d.get(INFO) >> 11 & 3;

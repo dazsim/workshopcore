@@ -49,9 +49,4 @@ public interface Drive {
     default boolean lit(MachineBlockEntity machine) {
         return false;
     }
-
-    /** Voltage this drive takes when neither the power part nor the core names one. */
-    default Voltage voltageRating() {
-        return Voltage.NONE;
-    }
 }

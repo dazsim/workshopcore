@@ -1,13 +1,17 @@
 package com.workshopcraft.workshopcore.neoforge;
 
 import com.workshopcraft.workshopcore.machine.EnergyBuffer;
+import com.workshopcraft.workshopcore.machine.FluidAccess;
+import com.workshopcraft.workshopcore.machine.FluidTanks;
 import com.workshopcraft.workshopcore.machine.Machines;
 import com.workshopcraft.workshopcore.machine.Transfer;
 import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
 import net.minecraft.core.Direction;
 import java.util.function.Supplier;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
@@ -40,6 +44,13 @@ final class NeoMachines {
                 final int n = h.insert(amount, tx);
                 tx.commit();
                 return n;
+            }
+        };
+        EnergyBuffer.probe = (level, pos, side, amount) -> {
+            final EnergyHandler h = level.getCapability(Capabilities.Energy.BLOCK, pos, side);
+            if (h == null) return 0;
+            try (Transaction tx = Transaction.openRoot()) {
+                return h.insert(amount, tx);
             }
         };
         Transfer.lookup = (level, pos, side) -> level.getCapability(Capabilities.Item.BLOCK, pos, side) != null;
@@ -84,11 +95,21 @@ final class NeoMachines {
 
     private static void capabilities(RegisterCapabilitiesEvent e) {
         for (Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> s : Machines.exposed()) register(e, s.get());
+        for (FluidTanks.Entry<?> entry : FluidTanks.exposed()) registerFluids(e, entry);
+    }
+
+    private static <T extends BlockEntity> void registerFluids(RegisterCapabilitiesEvent e, FluidTanks.Entry<T> entry) {
+        e.registerBlockEntity(Capabilities.Fluid.BLOCK, entry.type().get(), (be, side) -> fluid(entry.provider().get(be, side)));
+    }
+
+    private static ResourceHandler<FluidResource> fluid(FluidAccess a) {
+        return a == null ? null : new Tanks(a);
     }
 
     private static <T extends MachineBlockEntity> void register(RegisterCapabilitiesEvent e, BlockEntityType<T> type) {
         e.registerBlockEntity(Capabilities.Item.BLOCK, type, (be, side) -> be.exposed() ? new WorldlyContainerWrapper(be, side) : null);
         e.registerBlockEntity(Capabilities.Energy.BLOCK, type, (be, side) -> be.energyExposed(side) ? be.energyHandle(side, Handler::new) : null);
+        e.registerBlockEntity(Capabilities.Fluid.BLOCK, type, (be, side) -> fluid(be.fluidAccess(side)));
     }
 
     @SuppressWarnings("deprecation")
@@ -96,11 +117,12 @@ final class NeoMachines {
         return Transaction.open(Transaction.getCurrentOpenedTransaction());
     }
 
-    /** A machine's EnergyBuffer as a NeoForge energy handler for one side. */
-    static final class Handler extends SnapshotJournal<Integer> implements EnergyHandler {
+    /** A machine's EnergyBuffer as a NeoForge energy handler for one side. Foreign energy is judged by Voltage.foreignTier. */
+    static final class Handler extends SnapshotJournal<Long> implements EnergyHandler {
         private final MachineBlockEntity machine;
         private final EnergyBuffer buffer;
         private final Direction side;
+        private boolean over;
 
         Handler(MachineBlockEntity machine, Direction side) {
             this.machine = machine;
@@ -121,6 +143,11 @@ final class NeoMachines {
         @Override
         public int insert(int amount, TransactionContext tx) {
             if (!machine.energyIn(side)) return 0;
+            if (machine.overvolts(side, machine.foreignTier(amount, true))) {
+                updateSnapshots(tx);
+                over = true;
+                return 0;
+            }
             final int n = Math.min(buffer.capacity - buffer.energy, Math.min(amount, buffer.maxIn));
             if (n <= 0) return 0;
             updateSnapshots(tx);
@@ -139,18 +166,95 @@ final class NeoMachines {
         }
 
         @Override
-        protected Integer createSnapshot() {
-            return buffer.energy;
+        protected Long createSnapshot() {
+            return (buffer.energy & 0xFFFFFFFFL) | (over ? 1L << 32 : 0);
         }
 
         @Override
-        protected void revertToSnapshot(Integer snapshot) {
-            buffer.energy = snapshot;
+        protected void revertToSnapshot(Long snapshot) {
+            buffer.energy = (int) (long) snapshot;
+            over = (snapshot >> 32 & 1) != 0;
         }
 
         @Override
-        protected void onRootCommit(Integer original) {
-            if (buffer.energy != original) buffer.changed();
+        protected void onRootCommit(Long original) {
+            if (buffer.energy != (int) (long) original) buffer.changed();
+            if (over) {
+                over = false;
+                machine.overvoltageHit();
+            }
+        }
+    }
+
+    /** A FluidAccess as a NeoForge fluid handler. Only plain fluids (no components) go in or out. */
+    static final class Tanks extends SnapshotJournal<Object[]> implements ResourceHandler<FluidResource> {
+        private final FluidAccess a;
+
+        Tanks(FluidAccess a) {
+            this.a = a;
+        }
+
+        private static boolean plain(FluidResource r) {
+            return !r.isEmpty() && r.equals(FluidResource.of(r.getFluid()));
+        }
+
+        @Override
+        public int size() {
+            return a.tanks();
+        }
+
+        @Override
+        public FluidResource getResource(int index) {
+            final Fluid f = a.fluid(index);
+            return f == Fluids.EMPTY ? FluidResource.EMPTY : FluidResource.of(f);
+        }
+
+        @Override
+        public long getAmountAsLong(int index) {
+            return a.amount(index);
+        }
+
+        @Override
+        public long getCapacityAsLong(int index, FluidResource resource) {
+            return a.capacity(index);
+        }
+
+        @Override
+        public boolean isValid(int index, FluidResource resource) {
+            return plain(resource) && a.valid(index, resource.getFluid());
+        }
+
+        @Override
+        public int insert(int index, FluidResource resource, int amount, TransactionContext tx) {
+            if (amount <= 0 || !plain(resource)) return 0;
+            final int n = a.fill(index, resource.getFluid(), amount, true);
+            if (n <= 0) return 0;
+            updateSnapshots(tx);
+            return a.fill(index, resource.getFluid(), n, false);
+        }
+
+        @Override
+        public int extract(int index, FluidResource resource, int amount, TransactionContext tx) {
+            if (amount <= 0 || !plain(resource)) return 0;
+            final int n = a.drain(index, resource.getFluid(), amount, true);
+            if (n <= 0) return 0;
+            updateSnapshots(tx);
+            return a.drain(index, resource.getFluid(), n, false);
+        }
+
+        @Override
+        protected Object[] createSnapshot() {
+            return new Object[]{a.snapshot()};
+        }
+
+        @Override
+        protected void revertToSnapshot(Object[] snapshot) {
+            if (snapshot[0] != null) a.restore(snapshot[0]);
+        }
+
+        @Override
+        protected void onRootCommit(Object[] original) {
+            a.changed();
         }
     }
 }

@@ -67,8 +67,9 @@ public final class MachineCore {
         return accepts.test(upgrade);
     }
 
+    /** True if the part passes {@link Builder#acceptsPower} and its voltage is at or below this core's rating. */
     public boolean acceptsPower(PowerPart part) {
-        return acceptsPower.test(part);
+        return part.voltage().fits(voltage) && acceptsPower.test(part);
     }
 
     /** A translation key if this core refuses the upgrade, after Core's own checks; null if it fits. */
@@ -76,7 +77,7 @@ public final class MachineCore {
         return refusal == null ? null : refusal.refuse(this, fitted, candidate);
     }
 
-    /** Rated voltage for energy drives, or NONE (see {@link Voltage#defaultRating}). */
+    /** The highest voltage this core supports. Power parts above it are refused. Default LV, never NONE. */
     public Voltage voltage() {
         return voltage;
     }
@@ -107,7 +108,7 @@ public final class MachineCore {
         private Predicate<MachineUpgrade> accepts = u -> true;
         private Predicate<PowerPart> acceptsPower = p -> true;
         private UpgradeRule refusal;
-        private Voltage voltage = Voltage.NONE;
+        private Voltage voltage = Voltage.LV;
         private Overvoltage overvoltage = Overvoltage.BLOW;
         private MachineExtras extras;
         private boolean keepEnergy;
@@ -144,13 +145,14 @@ public final class MachineCore {
             return this;
         }
 
-        /** Voltage the machine is rated for when an energy drive powers it. */
+        /** The highest voltage the machine supports: LV (default), MV or HV. NONE is refused. */
         public Builder voltage(Voltage voltage) {
+            if (voltage == null || voltage == Voltage.NONE) throw new IllegalArgumentException("MachineCore " + id + ": voltage must be LV, MV or HV");
             this.voltage = voltage;
             return this;
         }
 
-        /** What happens above the rated voltage. Default BLOW, Simple Machines' rule. */
+        /** What happens above the working voltage: BLOW (default, Simple Machines' rule) or REFUSE. */
         public Builder overvoltage(Overvoltage overvoltage) {
             this.overvoltage = overvoltage;
             return this;

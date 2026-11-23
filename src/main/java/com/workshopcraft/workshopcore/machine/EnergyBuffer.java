@@ -19,6 +19,14 @@ public class EnergyBuffer {
         boolean has(Level level, BlockPos pos, Direction side);
     }
 
+    @FunctionalInterface
+    public interface Probe {
+        /** How much of amount the store at pos would take on side, without taking it. */
+        int accepts(Level level, BlockPos pos, Direction side, int amount);
+    }
+
+    /** Simulated insert into the energy store at pos, seen from side. Installed by the loader. */
+    public static Probe probe = (level, pos, side, amount) -> 0;
     /** Inserts into the energy store at pos, seen from side. Installed by the loader. */
     public static Pusher pusher = (level, pos, side, amount) -> 0;
     /** True if pos has an energy store on side. Installed by the loader. */
@@ -80,12 +88,28 @@ public class EnergyBuffer {
         return n;
     }
 
-    /** Pushes to neighbours round robin, starting one side further each call. */
+    /** Shares energy evenly between the neighbours that can take it; the one that gets any remainder moves on each call. */
     public int pushToNeighbours(ServerLevel level, BlockPos pos) {
+        final int first = Math.min(energy, maxOut);
+        if (first <= 0) return 0;
+        final Direction[] takers = new Direction[6];
+        int n = 0;
+        for (Direction d : Direction.values()) if (probe.accepts(level, pos.relative(d), d.getOpposite(), first) > 0) takers[n++] = d;
+        if (n == 0) return 0;
+        final int start = Math.floorMod(next, n);
+        next = start + 1;
         int total = 0;
-        final Direction[] dirs = Direction.values();
-        for (int i = 0; i < dirs.length && energy > 0; i++) total += pushTo(level, pos, dirs[(next + i) % dirs.length]);
-        next = (next + 1) % dirs.length;
+        for (int k = 0; k < n && energy > 0; k++) {
+            final Direction d = takers[(start + k) % n];
+            final int left = n - k;
+            final int offer = Math.min(maxOut, (energy + left - 1) / left);
+            final int got = pusher.push(level, pos.relative(d), d.getOpposite(), offer);
+            if (got > 0) {
+                energy -= Math.min(got, energy);
+                total += got;
+            }
+        }
+        if (total > 0) changed();
         return total;
     }
 

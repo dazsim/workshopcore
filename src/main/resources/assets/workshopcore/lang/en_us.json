@@ -92,6 +92,7 @@
   "message.workshopcore.assembly.upgrade_fitted": "Upgrade fitted (%s/%s)",
   "message.workshopcore.assembly.upgrade_refused": "This machine does not take that upgrade",
   "message.workshopcore.assembly.power_refused": "This machine does not take that power part",
+  "message.workshopcore.assembly.power_voltage": "That power part is above this machine's voltage rating",
   "message.workshopcore.assembly.one_drive": "A machine takes only one drive",
   "message.workshopcore.assembly.duplicate": "That upgrade is already fitted",
   "tag.item.workshopcore.power_parts": "Machine power parts",

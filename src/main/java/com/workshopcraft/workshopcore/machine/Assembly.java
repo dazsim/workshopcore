@@ -97,9 +97,27 @@ public final class Assembly {
         return core == null ? null : core.refusal(fitted, upgrade);
     }
 
-    /** Hand fits a part. Returns true if the click was used. */
+    /** What a hand click on a chassis did. */
+    public enum Fit {
+        /** The part went on. */
+        FITTED,
+        /** The click was used for a message: wrong stage, refused part, or not a part at all. Nothing changed. */
+        REFUSED,
+        /** Not a chassis. */
+        PASS
+    }
+
+    /**
+     * Hand fits a part. Returns true if the click was used, which includes a refusal message, so true does not mean
+     * the part went on. Use {@link #tryFit} to tell them apart.
+     */
     public static boolean fit(BlockState state, Level level, BlockPos pos, Player player, ItemStack stack) {
-        if (!(level.getBlockEntity(pos) instanceof ChassisBlockEntity be) || !(state.getBlock() instanceof ChassisBlock chassis)) return false;
+        return tryFit(state, level, pos, player, stack) != Fit.PASS;
+    }
+
+    /** Hand fits a part, saying whether it went on. */
+    public static Fit tryFit(BlockState state, Level level, BlockPos pos, Player player, ItemStack stack) {
+        if (!(level.getBlockEntity(pos) instanceof ChassisBlockEntity be) || !(state.getBlock() instanceof ChassisBlock chassis)) return Fit.PASS;
         final ChassisStage stage = ChassisBlock.stage(state);
         final MachineCore core = core(be.core);
         final Identifier id = key(stack);
@@ -113,13 +131,13 @@ public final class Assembly {
             else msg = refusal(core, upgrades(be.upgrades), upgrade);
             if (msg != null) {
                 Players.overlay(player, Component.translatable(msg));
-                return true;
+                return Fit.REFUSED;
             }
             be.looseUpgrade = id;
             consume(player, stack);
             be.changed();
             level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.8f, 1.1f);
-            return true;
+            return Fit.FITTED;
         }
 
         BlockState next = null;
@@ -129,7 +147,7 @@ public final class Assembly {
                 if (c != null) {
                     if (!chassis.acceptsCore(c)) {
                         Players.overlay(player, Component.translatable(MSG + "core_refused"));
-                        return true;
+                        return Fit.REFUSED;
                     }
                     be.core = id;
                     if (c.extras() != null) c.extras().fromCoreItem(stack, be);
@@ -146,8 +164,8 @@ public final class Assembly {
                 final PowerPart p = PowerParts.get(stack);
                 if (p != null) {
                     if (core != null && !core.acceptsPower(p)) {
-                        Players.overlay(player, Component.translatable(MSG + "power_refused"));
-                        return true;
+                        Players.overlay(player, Component.translatable(p.voltage().fits(core.voltage()) ? MSG + "power_refused" : MSG + "power_voltage"));
+                        return Fit.REFUSED;
                     }
                     be.drive = id;
                     next = state;
@@ -158,11 +176,11 @@ public final class Assembly {
                 if (finish != null) {
                     if (be.looseUpgrade != null) {
                         Players.overlay(player, Component.translatable(MSG + "loose"));
-                        return true;
+                        return Fit.REFUSED;
                     }
                     if (!acceptsFinish(chassis, core, finish)) {
                         Players.overlay(player, Component.translatable(MSG + "finish_refused"));
-                        return true;
+                        return Fit.REFUSED;
                     }
                     be.panels = id;
                     next = withName(state, chassis.panelProperty(), finish);
@@ -172,7 +190,7 @@ public final class Assembly {
                     be.changed();
                     level.setBlock(pos, state.setValue(ChassisBlock.STEP, ChassisStage.WORKTOP_LOOSE.step()), Block.UPDATE_ALL);
                     level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.8f, 0.9f);
-                    return true;
+                    return Fit.FITTED;
                 }
             }
             case PANELS_FIXED -> {
@@ -186,13 +204,13 @@ public final class Assembly {
         }
         if (next == null) {
             Players.overlay(player, Component.translatable(stage.hint()));
-            return true;
+            return Fit.REFUSED;
         }
         consume(player, stack);
         be.changed();
         level.setBlock(pos, next.setValue(ChassisBlock.STEP, stage.step() + 1), Block.UPDATE_ALL);
         level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 0.8f, 0.9f);
-        return true;
+        return Fit.FITTED;
     }
 
     /** Screwdriver without sneaking: fixes the loose part or upgrade, or finishes the machine. False means PASS. */

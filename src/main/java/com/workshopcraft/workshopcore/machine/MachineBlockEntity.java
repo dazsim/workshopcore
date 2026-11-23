@@ -67,9 +67,16 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
     private final Object[] energyHandles = new Object[7];
     private final Ownership ownership = new Ownership(this::sync);
     private final MachineMenuData menuData = new MachineMenuData(this);
+    private final List<MachineTank> tanks = new ArrayList<>();
+    private final FluidSides fluidSides = new FluidSides().listen(this::fluidSidesChanged);
+    private FluidAccess tankAccess;
+    private ContainerData tankMenuData;
     private int outputs;
     private int boost;
     private int pushStart;
+    private long overUntil;
+    private long foreignTick = -1;
+    private int foreignOffered;
     private int redstone;
     private int capState = -1;
     private Boolean hasOutputs;
@@ -277,6 +284,67 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         return energy;
     }
 
+    // ---- fluids
+
+    /** Adds a fluid tank; call from the constructor. Tanks are saved, exposed to pipes and kept on the mined item. */
+    protected final MachineTank addTank(MachineTank tank) {
+        tanks.add(tank.listen(this::setChanged));
+        tankAccess = null;
+        tankMenuData = null;
+        return tank;
+    }
+
+    public List<MachineTank> tanks() {
+        return Collections.unmodifiableList(tanks);
+    }
+
+    public MachineTank tank(int i) {
+        return tanks.get(i);
+    }
+
+    /** All tanks as one handler with no side rules, e.g. for {@link FluidTanks#useItem}. Null without tanks. */
+    public FluidAccess tankAccess() {
+        if (tankAccess == null && !tanks.isEmpty()) tankAccess = FluidAccess.of(tanks);
+        return tankAccess;
+    }
+
+    /** What pipes get on side (null = unsided): the tanks under {@link #fluidSides()}, or null. Override for a custom handler. */
+    public FluidAccess fluidAccess(Direction side) {
+        if (tanks.isEmpty() || !exposed()) return null;
+        return fluidSides.on(tankAccess(), side);
+    }
+
+    /** Per-side fluid rules, separate from the item outputs. Saved as "fluid_sides". */
+    public FluidSides fluidSides() {
+        return fluidSides;
+    }
+
+    /** Synced tank values for menus, see {@link TankMenuData}. */
+    public ContainerData tankMenuData() {
+        if (tankMenuData == null) tankMenuData = TankMenuData.of(tanks.isEmpty() ? FluidAccess.of(List.of()) : tankAccess());
+        return tankMenuData;
+    }
+
+    /** mB pushed out of each {@link FluidSides#pushes} side every {@link #PUSH_INTERVAL} ticks. */
+    protected int fluidPushRate() {
+        return FluidTanks.BUCKET;
+    }
+
+    protected void pushFluids(ServerLevel level) {
+        for (Direction d : Direction.values()) {
+            if (fluidSides.pushes(d)) Transfer.pushFluid(level, worldPosition, d, fluidPushRate(), f -> true);
+        }
+    }
+
+    private void fluidSidesChanged() {
+        setChanged();
+        invalidateCapabilities();
+    }
+
+    private static String tankKey(int i) {
+        return i == 0 ? "fluid" : "fluid_" + i;
+    }
+
     /** Synced menu values, see {@link MachineMenuData}. */
     public ContainerData menuData() {
         return menuData;
@@ -312,7 +380,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         final int cap = p != null ? p.intake() : 0;
         if (cap > 0) in = in > 0 ? Math.min(in, cap) : cap;
         else if (in <= 0 && energy.capacity > 0 && drive().usesEnergy()) in = Voltage.LV.rate();
-        energy.maxIn = in;
+        energy.maxIn = drive().usesEnergy() || baseOut > 0 ? in : 0;
         energy.maxOut = (int) (baseOut * ts);
         energy.energy = Math.min(energy.energy, energy.capacity);
         if (before != null && before != drive()) invalidateCapabilities();
@@ -355,18 +423,16 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     // ---- voltage
 
-    /** The machine's voltage: an energy power part's, else the core's, else the drive's, else {@link Voltage#defaultRating}. */
+    /** The working voltage: the fitted energy power part's level, else the core's rating. NONE without energy. */
     public Voltage voltage() {
         if (!hasEnergy()) return Voltage.NONE;
         final PowerPart p = powerPart();
         if (p != null && p.voltage() != Voltage.NONE && p.drive() != null && p.drive().usesEnergy()) return p.voltage();
         final MachineCore c = core();
-        if (c != null && c.voltage() != Voltage.NONE) return c.voltage();
-        final Voltage d = drive().voltageRating();
-        return d != Voltage.NONE ? d : Voltage.defaultRating;
+        return c != null ? c.voltage() : Voltage.LV;
     }
 
-    /** Voltage tier this side takes, or -1 if unrated. */
+    /** Voltage tier this side takes, or -1 if no energy enters there. */
     public int voltageRating(Direction side) {
         return energyIn(side) ? voltage().tier() : -1;
     }
@@ -381,22 +447,52 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         return c != null ? c.overvoltage() : Overvoltage.BLOW;
     }
 
-    /** Energy in from a source at voltage tier sentTier (-1 = unknown), applying the core's overvoltage rule. Cables call this. */
+    /** True if energy at sentTier on side is above the working voltage. */
+    public boolean overvolts(Direction side, int sentTier) {
+        final int rating = voltageRating(side);
+        return rating >= 0 && sentTier > rating;
+    }
+
+    /** True while a {@link Overvoltage#REFUSE} machine is being fed above its voltage. It does not work then. */
+    public boolean overvolted() {
+        return level != null && level.getGameTime() < overUntil;
+    }
+
+    /** Energy in from a source at voltage tier sentTier, applying the core's overvoltage rule. Cables call this. */
     public int receiveAtVoltage(Direction side, int sentTier, int amount, boolean simulate) {
         if (!energyExposed(side) || !energyIn(side)) return 0;
-        final int rating = voltageRating(side);
-        if (rating >= 0 && sentTier > rating) {
-            switch (overvoltage()) {
-                case CLAMP -> amount = Math.min(amount, voltage().rate());
-                case BLOW -> {
-                    if (!simulate && level instanceof ServerLevel s) blow(s);
-                    return 0;
-                }
-                default -> {
-                }
-            }
+        if (overvolts(side, sentTier)) {
+            if (!simulate) overvoltageHit();
+            return 0;
         }
         return energy.receive(amount, simulate);
+    }
+
+    /** Energy in from another mod's cable, which carries no voltage: judged by {@link Voltage#foreignTier}. Loaders call this. */
+    public int receiveForeign(Direction side, int amount, boolean simulate) {
+        return receiveAtVoltage(side, foreignTier(amount, !simulate), amount, simulate);
+    }
+
+    /** Tier of foreign energy offering amount now, from {@link Voltage#foreignTier}. count adds amount to this tick's total. */
+    public int foreignTier(int amount, boolean count) {
+        final long t = level == null ? 0 : level.getGameTime();
+        if (t != foreignTick) {
+            foreignTick = t;
+            foreignOffered = 0;
+        }
+        final int offered = (int) Math.min(Integer.MAX_VALUE, (long) foreignOffered + Math.max(0, amount));
+        if (count) foreignOffered = offered;
+        return Voltage.foreignTier.of(offered).tier();
+    }
+
+    /** Applies the overvoltage rule once: {@link #blow} for BLOW, the refused state for REFUSE. */
+    public void overvoltageHit() {
+        if (!(level instanceof ServerLevel s)) return;
+        if (overvoltage() == Overvoltage.REFUSE) {
+            overUntil = s.getGameTime() + 2;
+        } else {
+            blow(s);
+        }
     }
 
     /** Overvoltage: removes the machine and explodes. Contents are lost, as in Simple Machines. */
@@ -405,30 +501,48 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         Voltage.blow(level, worldPosition);
     }
 
-    /** Pushes energy out of every {@link #energyOut} side, starting one side further each call, voltage checked against Core machines. */
+    /**
+     * Pushes energy out of every {@link #energyOut} side that can take it, voltage checked against Core machines.
+     * The FE is shared evenly between those sides (each capped at maxOut), and the side that gets any remainder
+     * moves on by one each call.
+     */
     public int pushEnergy(ServerLevel level) {
+        final int first = Math.min(energy.energy, energy.maxOut);
+        if (first <= 0) return 0;
+        final Direction[] takers = new Direction[6];
+        int n = 0;
+        for (Direction d : Direction.values()) if (energyOut(d) && takes(level, d, first)) takers[n++] = d;
+        if (n == 0) return 0;
+        final int start = Math.floorMod(pushStart, n);
+        pushStart = start + 1;
         int total = 0;
-        final Direction[] all = Direction.values();
-        final int start = pushStart;
-        pushStart = (pushStart + 1) % all.length;
-        for (int k = 0; k < all.length; k++) {
-            final Direction d = all[(start + k) % all.length];
-            if (energy.energy <= 0) break;
-            if (!energyOut(d)) continue;
-            final int offer = Math.min(energy.energy, energy.maxOut);
-            final int n;
-            if (level.getBlockEntity(worldPosition.relative(d)) instanceof MachineBlockEntity m) {
-                n = m.receiveAtVoltage(d.getOpposite(), voltageSent(d), offer, false);
+        for (int k = 0; k < n && energy.energy > 0; k++) {
+            final Direction d = takers[(start + k) % n];
+            final int left = n - k;
+            final int offer = Math.min(energy.maxOut, (energy.energy + left - 1) / left);
+            final BlockPos p = worldPosition.relative(d);
+            final int got;
+            if (level.getBlockEntity(p) instanceof MachineBlockEntity m) {
+                got = m.receiveAtVoltage(d.getOpposite(), voltageSent(d), offer, false);
             } else {
-                n = EnergyBuffer.pusher.push(level, worldPosition.relative(d), d.getOpposite(), offer);
+                got = EnergyBuffer.pusher.push(level, p, d.getOpposite(), offer);
             }
-            if (n > 0) {
-                energy.energy -= Math.min(n, energy.energy);
+            if (got > 0) {
+                energy.energy -= Math.min(got, energy.energy);
                 energy.changed();
-                total += n;
+                total += got;
             }
         }
         return total;
+    }
+
+    private boolean takes(ServerLevel level, Direction d, int offer) {
+        final BlockPos p = worldPosition.relative(d);
+        final Direction o = d.getOpposite();
+        if (level.getBlockEntity(p) instanceof MachineBlockEntity m) {
+            return m.energyExposed(o) && m.energyIn(o) && (m.overvolts(o, voltageSent(d)) || m.energy.receive(offer, true) > 0);
+        }
+        return EnergyBuffer.probe.accepts(level, p, o, offer) > 0;
     }
 
     // ---- redstone and menu
@@ -467,14 +581,15 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     /**
      * Menu slot {@link MachineMenuData#INFO}, Simple Machines' layout: upgrade counts in the low 8 bits
-     * ({@link #menuUpgrades}), voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends energy, and the
-     * drive's {@link Drive#menuFuel} in bits 11 and 12.
+     * ({@link #menuUpgrades}), voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends energy, the
+     * drive's {@link Drive#menuFuel} in bits 11 and 12, and bit 13 while {@link #overvolted()}.
      */
     public int menuInfo() {
         final Voltage v = voltage();
         final int tier = v == Voltage.NONE ? 0 : v.tier() + 1;
         final boolean sendsOnly = energy.maxOut > 0 && energy.maxIn <= 0;
-        return menuUpgrades() & 0xFF | (tier & 3) << 8 | (sendsOnly ? 1 << 10 : 0) | (fuelSlot() >= 0 ? (drive().menuFuel(this) & 3) << 11 : 0);
+        return menuUpgrades() & 0xFF | (tier & 3) << 8 | (sendsOnly ? 1 << 10 : 0) | (fuelSlot() >= 0 ? (drive().menuFuel(this) & 3) << 11 : 0)
+                | (overvolted() ? 1 << 13 : 0);
     }
 
     /** Packed upgrade counts for menus. Default 0; Simple Machines packs 2 bits per upgrade kind. */
@@ -550,7 +665,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         final int runs = 1 + boost / 2;
         boost %= 2;
         boolean worked = false;
-        final boolean allowed = redstoneAllows(level);
+        final boolean allowed = redstoneAllows(level) && !overvolted();
         for (int i = 0; allowed && i < runs; i++) {
             if (!work(level)) break;
             worked = true;
@@ -560,6 +675,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         setLit(level, worked || d.lit(this));
         if (energy.maxOut > 0 && energy.energy > 0) pushEnergy(level);
         if (outputs != 0 && Math.floorMod(level.getGameTime() + worldPosition.hashCode(), PUSH_INTERVAL) == 0) pushOutputs(level);
+        if (fluidSides.pushMask() != 0 && !tanks.isEmpty() && Math.floorMod(level.getGameTime() + worldPosition.hashCode() + 4, PUSH_INTERVAL) == 0) pushFluids(level);
     }
 
     protected void pushOutputs(ServerLevel level) {
@@ -777,6 +893,8 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         driveTotal = in.getIntOr("drive_total", 0);
         outputs = in.getIntOr("outputs", 0);
         redstone = Math.floorMod(in.getIntOr("redstone", 0), 3);
+        for (int i = 0; i < tanks.size(); i++) tanks.get(i).load(in, tankKey(i));
+        fluidSides.load(in, "fluid_sides");
         ownership.load(in);
     }
 
@@ -796,6 +914,8 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         out.putInt("drive_total", driveTotal);
         out.putInt("outputs", outputs);
         if (redstone != 0) out.putInt("redstone", redstone);
+        for (int i = 0; i < tanks.size(); i++) tanks.get(i).save(out, tankKey(i));
+        fluidSides.save(out, "fluid_sides");
         ownership.save(out);
     }
 
@@ -809,6 +929,10 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         if (c.drive() != null && drive != null) b.set(c.drive(), drive.toString());
         if (c.board() != null && board != null) b.set(c.board(), board.toString());
         if (c.panels() != null && panels != null) b.set(c.panels(), panels.toString());
+        if (c.fluids() != null && !tanks.isEmpty()) {
+            final String enc = encodeTanks();
+            if (!enc.isEmpty()) b.set(c.fluids(), enc);
+        }
     }
 
     @Override
@@ -824,6 +948,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         if (c.drive() != null && in.get(c.drive()) != null) drive = Layout.id(in.get(c.drive()), ns);
         if (c.board() != null && in.get(c.board()) != null) board = Layout.id(in.get(c.board()), ns);
         if (c.panels() != null && in.get(c.panels()) != null) panels = Layout.id(in.get(c.panels()), ns);
+        if (c.fluids() != null && in.get(c.fluids()) != null) decodeTanks(in.get(c.fluids()));
         applyParts();
         if (c.energy() != null) {
             final Integer e = in.get(c.energy());
@@ -841,6 +966,29 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         if (c.drive() != null) out.discard("drive");
         if (c.board() != null) out.discard("board");
         if (c.panels() != null) out.discard("panels");
+        if (c.fluids() != null) {
+            for (int i = 0; i < tanks.size(); i++) {
+                out.discard(tankKey(i));
+                out.discard(tankKey(i) + "_amount");
+            }
+        }
+    }
+
+    private String encodeTanks() {
+        final StringBuilder b = new StringBuilder();
+        boolean any = false;
+        for (int i = 0; i < tanks.size(); i++) {
+            if (i > 0) b.append(',');
+            final String e = tanks.get(i).encode();
+            any |= !e.isEmpty();
+            b.append(e);
+        }
+        return any ? b.toString() : "";
+    }
+
+    private void decodeTanks(String s) {
+        final String[] parts = s.split(",", -1);
+        for (int i = 0; i < tanks.size(); i++) tanks.get(i).decode(i < parts.length ? parts[i] : "");
     }
 
     /** 1.20.1 item and block entity NBT key for the machine components. */

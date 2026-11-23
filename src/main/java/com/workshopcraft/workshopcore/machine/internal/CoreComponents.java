@@ -24,6 +24,7 @@ public final class CoreComponents {
     public static final DataComponentType<String> DRIVE = DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
     public static final DataComponentType<String> BOARD = DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
     public static final DataComponentType<String> PANELS = DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
+    public static final DataComponentType<String> FLUIDS = DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
     //?} else {
     /*public static final DataComponentType<Integer> ENERGY = new DataComponentType<>(Codec.INT, STORAGE, "energy");
     public static final DataComponentType<String> WORKTOP = new DataComponentType<>(Codec.STRING, STORAGE, "worktop");
@@ -31,6 +32,7 @@ public final class CoreComponents {
     public static final DataComponentType<String> DRIVE = new DataComponentType<>(Codec.STRING, STORAGE, "drive");
     public static final DataComponentType<String> BOARD = new DataComponentType<>(Codec.STRING, STORAGE, "board");
     public static final DataComponentType<String> PANELS = new DataComponentType<>(Codec.STRING, STORAGE, "panels");
+    public static final DataComponentType<String> FLUIDS = new DataComponentType<>(Codec.STRING, STORAGE, "fluids");
     *///?}
 
     private CoreComponents() {
@@ -44,6 +46,7 @@ public final class CoreComponents {
         registry.accept(Ids.of(WorkshopCore.MOD_ID, "drive"), DRIVE);
         registry.accept(Ids.of(WorkshopCore.MOD_ID, "board"), BOARD);
         registry.accept(Ids.of(WorkshopCore.MOD_ID, "panels"), PANELS);
+        registry.accept(Ids.of(WorkshopCore.MOD_ID, "fluids"), FLUIDS);
         //?}
     }
 }
