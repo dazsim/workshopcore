@@ -92,8 +92,9 @@ public final class FluidTanks {
 
     /**
      * Bucket and bottle use on a tank: a filled bucket or water bottle empties into access, an empty bucket or glass
-     * bottle fills from it. Respects the tank's filter and {@link MachineTank.Io}. Returns true if the click was used;
-     * on the client, true for any of those containers so the server decides.
+     * bottle fills from it. Respects the tank's filter and {@link MachineTank.Io}. Returns true if the click was used,
+     * false (pass) when the tank can neither take from nor give to the held container, so the item's own use runs (a
+     * water bucket still places water). On the client it predicts from the filter and Io ({@link #accepts}).
      */
     public static boolean useItem(Level level, BlockPos pos, Player player, InteractionHand hand, FluidAccess access) {
         final ItemStack held = player.getItemInHand(hand);
@@ -102,7 +103,7 @@ public final class FluidTanks {
         final Fluid inBucket = water || held.is(Items.BUCKET) || held.is(Items.GLASS_BOTTLE) ? null : Transfer.itemFluid.of(held);
         final boolean bucketOf = inBucket != null && inBucket != Fluids.EMPTY && held.getItem() == inBucket.getBucket();
         if (!water && !bucketOf && !held.is(Items.BUCKET) && !held.is(Items.GLASS_BOTTLE)) return false;
-        if (level.isClientSide()) return true;
+        if (level.isClientSide()) return water ? accepts(access, Fluids.WATER) : bucketOf ? accepts(access, inBucket) : gives(access, held.is(Items.GLASS_BOTTLE));
         if (water) {
             if (access.fill(Fluids.WATER, BOTTLE, true) != BOTTLE) return false;
             access.fill(Fluids.WATER, BOTTLE, false);
@@ -123,6 +124,22 @@ public final class FluidTanks {
         if (bucket == Items.AIR || access.drain(f, BUCKET, true) != BUCKET) return false;
         access.drain(f, BUCKET, false);
         return done(level, pos, player, hand, held, new ItemStack(bucket), access, SoundEvents.BUCKET_FILL);
+    }
+
+    /** Client-safe guess: some tank may take fluid ({@link FluidAccess#valid}: filter, Io, never an infinite tank). */
+    public static boolean accepts(FluidAccess access, Fluid fluid) {
+        for (int i = 0; i < access.tanks(); i++) if (access.valid(i, fluid)) return true;
+        return false;
+    }
+
+    /** Client-safe guess: some tank may give a bucket (or a water bottle) from what it shows. */
+    public static boolean gives(FluidAccess access, boolean bottle) {
+        for (int i = 0; i < access.tanks(); i++) {
+            final Fluid f = access.fluid(i);
+            if (!access.drains(i) || f == Fluids.EMPTY || bottle && f != Fluids.WATER) continue;
+            if (bottle || f.getBucket() != Items.AIR) return true;
+        }
+        return false;
     }
 
     private static boolean done(Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack held, ItemStack result,

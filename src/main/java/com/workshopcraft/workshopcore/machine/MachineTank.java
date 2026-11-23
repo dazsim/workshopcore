@@ -170,6 +170,11 @@ public final class MachineTank implements FluidAccess {
     }
 
     @Override
+    public boolean drains(int tank) {
+        return io.drains();
+    }
+
+    @Override
     public Object snapshot() {
         return new Object[]{fluid, amount};
     }

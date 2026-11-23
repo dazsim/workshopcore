@@ -70,4 +70,10 @@ public class CompatBlock extends Block {
             h.applyComponentsFrom(Comps.getter(stack, h.componentStorageKey()));
         }
     }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public java.util.List<ItemStack> getDrops(BlockState state, net.minecraft.world.level.storage.loot.LootParams.Builder params) {
+        return CompatBlockEntity.loot(() -> super.getDrops(state, params));
+    }
 }

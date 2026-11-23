@@ -10,6 +10,23 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Routes 1.20.1 NBT save/load to the 26.x style overloads. Implicit components use {@link #componentStorageKey()}. */
 public abstract class CompatBlockEntity extends BlockEntity implements Removal, ComponentHolder {
+    /**
+     * True while a Compat block's loot runs. Only then does a save carry the implicit components under
+     * {@link #componentStorageKey()} (for copy_nbt), so the block data does not keep a second copy of them.
+     */
+    public static final ThreadLocal<Boolean> LOOT = ThreadLocal.withInitial(() -> false);
+
+    /** Runs drops with {@link #LOOT} set. */
+    public static <T> T loot(java.util.function.Supplier<T> drops) {
+        final boolean was = LOOT.get();
+        LOOT.set(true);
+        try {
+            return drops.get();
+        } finally {
+            LOOT.set(was);
+        }
+    }
+
     protected CompatBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
@@ -32,7 +49,7 @@ public abstract class CompatBlockEntity extends BlockEntity implements Removal, 
         super.saveAdditional(tag);
         saveAdditional(new ValueOutput(tag, null));
         final String key = componentStorageKey();
-        if (key != null) {
+        if (key != null && CompatBlockEntity.LOOT.get()) {
             final DataComponentMap.Builder b = new DataComponentMap.Builder();
             collectImplicitComponents(b);
             if (!b.values().isEmpty()) {

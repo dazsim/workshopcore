@@ -41,7 +41,7 @@ public abstract class CompatContainerBlockEntity extends BaseContainerBlockEntit
         super.saveAdditional(tag);
         saveAdditional(new ValueOutput(tag, null));
         final String key = componentStorageKey();
-        if (key != null) {
+        if (key != null && CompatBlockEntity.LOOT.get()) {
             final DataComponentMap.Builder b = new DataComponentMap.Builder();
             collectImplicitComponents(b);
             if (!b.values().isEmpty()) {

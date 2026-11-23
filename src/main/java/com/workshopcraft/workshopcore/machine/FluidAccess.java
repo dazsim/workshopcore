@@ -29,6 +29,11 @@ public interface FluidAccess {
     /** Drains up to mb from tank; fluid null drains whatever it holds. Returns the mB drained. */
     int drain(int tank, Fluid fluid, int mb, boolean simulate);
 
+    /** True if the outside may drain tank at all, ignoring what it holds. Client safe. */
+    default boolean drains(int tank) {
+        return true;
+    }
+
     /** State for loader transactions to roll back to. Null (the default) means aborted transactions are not undone. */
     default Object snapshot() {
         return null;
@@ -121,6 +126,11 @@ public interface FluidAccess {
             }
 
             @Override
+            public boolean drains(int tank) {
+                return canDrain && base.drains(tank);
+            }
+
+            @Override
             public Object snapshot() {
                 return base.snapshot();
             }
@@ -175,6 +185,11 @@ public interface FluidAccess {
             @Override
             public int drain(int tank, Fluid fluid, int mb, boolean simulate) {
                 return list.get(tank).drain(0, fluid, mb, simulate);
+            }
+
+            @Override
+            public boolean drains(int tank) {
+                return list.get(tank).drains(0);
             }
 
             @Override

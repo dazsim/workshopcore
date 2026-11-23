@@ -105,7 +105,7 @@ public class MyBe extends CompatBlockEntity {
 }
 ```
 
-On 1.20.1, override `componentStorageKey()` (for example `"SimpleMachines"`) if the block entity stores implicit item components in an existing NBT compound. Leave it null if you do not need that.
+On 1.20.1, override `componentStorageKey()` (for example `"SimpleMachines"`) if the block entity stores implicit item components in an existing NBT compound. Leave it null if you do not need that. The block entity writes that compound only while a Compat block's drops run (`CompatBlockEntity.LOOT`), so `copy_nbt` gets it but the placed block keeps no second copy.
 
 #### Players, interactions, chunk tickets
 
@@ -625,7 +625,7 @@ FluidTanks.expose(() -> SINK_BE, (be, side) -> be.sides.on(be.tank, side));
 
 That registers `FluidStorage.SIDED` on Fabric, `Capabilities.Fluid.BLOCK` on NeoForge 26.x, `Capabilities.FluidHandler.BLOCK` on NeoForge 1.21.1 and `FLUID_HANDLER` (through `AttachCapabilitiesEvent`) on Forge 1.20.1. Return null for a side with no handler. `FluidTanks.find(be, side)` is what the loaders call. Only plain fluids go in or out (no NBT or components); Fabric amounts are converted at 81 droplets per mB.
 
-`FluidTanks.useItem(level, pos, player, hand, access)` is the optional bucket and bottle helper: a filled bucket or water bottle empties into the tank, an empty bucket or glass bottle fills from it (1000 and 250 mB), respecting the filter and `Io`. It returns true if the click was used (on the client, for any of those containers, so the server decides). Call it from a `MachineInteraction` or your block's use method.
+`FluidTanks.useItem(level, pos, player, hand, access)` is the optional bucket and bottle helper: a filled bucket or water bottle empties into the tank, an empty bucket or glass bottle fills from it (1000 and 250 mB), respecting the filter and `Io`. It returns true if the click was used and false (PASS, so the click falls through) on both sides when the tank can neither take from nor give to that container. The client predicts from the filter and `Io` only (`FluidTanks.accepts` and `FluidTanks.gives`); the server makes the move. An infinite tank only fills empty containers. `FluidAccess.drains(tank)` (default true; a `MachineTank` returns `io.drains()`) tells the client prediction which tanks may give. Call it from a `MachineInteraction` or your block's use method.
 
 Menus: add `TankMenuData.of(access)` (or `machine.tankMenuData()`) on the server and a `SimpleContainerData(TankMenuData.count(tanks))` on the client. Five values per tank; read with `TankMenuData.fluid(data, tank)`, `amount`, `capacity` and `fill` (0..1).
 

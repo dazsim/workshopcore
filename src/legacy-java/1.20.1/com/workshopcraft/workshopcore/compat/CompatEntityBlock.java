@@ -76,4 +76,10 @@ public abstract class CompatEntityBlock extends BaseEntityBlock {
     public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public java.util.List<ItemStack> getDrops(BlockState state, net.minecraft.world.level.storage.loot.LootParams.Builder params) {
+        return CompatBlockEntity.loot(() -> super.getDrops(state, params));
+    }
 }
