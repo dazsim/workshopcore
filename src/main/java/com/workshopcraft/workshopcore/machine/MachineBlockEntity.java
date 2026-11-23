@@ -460,13 +460,14 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     /**
      * Menu slot {@link MachineMenuData#INFO}, Simple Machines' layout: upgrade counts in the low 8 bits
-     * ({@link #menuUpgrades}), voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends energy.
+     * ({@link #menuUpgrades}), voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends energy, and the
+     * drive's {@link Drive#menuFuel} in bits 11 and 12.
      */
     public int menuInfo() {
         final Voltage v = voltage();
         final int tier = v == Voltage.NONE ? 0 : v.tier() + 1;
         final boolean sendsOnly = energy.maxOut > 0 && energy.maxIn <= 0;
-        return menuUpgrades() & 0xFF | (tier & 3) << 8 | (sendsOnly ? 1 << 10 : 0);
+        return menuUpgrades() & 0xFF | (tier & 3) << 8 | (sendsOnly ? 1 << 10 : 0) | (fuelSlot() >= 0 ? (drive().menuFuel(this) & 3) << 11 : 0);
     }
 
     /** Packed upgrade counts for menus. Default 0; Simple Machines packs 2 bits per upgrade kind. */

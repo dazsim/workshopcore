@@ -24,11 +24,13 @@ public final class FuelDrive implements Drive {
     private final Burn burn;
     private final int percent;
     private final BiPredicate<MachineBlockEntity, ItemStack> accepts;
+    private final boolean solid;
 
     private FuelDrive(Builder b) {
         this.burn = b.burn;
         this.percent = b.percent;
         this.accepts = b.accepts;
+        this.solid = b.solid;
     }
 
     public static Builder builder() {
@@ -83,6 +85,12 @@ public final class FuelDrive implements Drive {
         return accepts.test(m, stack);
     }
 
+    /** Solid only after {@link Builder#solidOnly()}, else any fuel. A custom {@link Builder#accepts} filter shows as any fuel on the client. */
+    @Override
+    public int menuFuel(MachineBlockEntity m) {
+        return solid ? MachineMenuData.FUEL_SOLID : MachineMenuData.FUEL_ANY;
+    }
+
     @Override
     public int gauge(MachineBlockEntity m) {
         return m.driveTotal <= 0 ? 0 : Math.min(1000, m.driveTicks * 1000 / m.driveTotal);
@@ -92,6 +100,7 @@ public final class FuelDrive implements Drive {
         private Burn burn = Burn.WHILE_WORKING;
         private int percent = 100;
         private BiPredicate<MachineBlockEntity, ItemStack> accepts = (m, s) -> Fuels.isFuel(m.getLevel(), s);
+        private boolean solid;
 
         private Builder() {
         }
@@ -110,12 +119,14 @@ public final class FuelDrive implements Drive {
         /** What the fuel slot takes. Default: any furnace fuel. */
         public Builder accepts(BiPredicate<MachineBlockEntity, ItemStack> accepts) {
             this.accepts = accepts;
+            this.solid = false;
             return this;
         }
 
         /** Solid fuel only: no buckets or items that leave a remainder ({@link Fuels#isSolid}). */
         public Builder solidOnly() {
             this.accepts = (m, s) -> Fuels.isSolid(m.getLevel(), s);
+            this.solid = true;
             return this;
         }
 

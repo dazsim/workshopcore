@@ -1,6 +1,8 @@
 package com.workshopcraft.workshopcore.machine;
 
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /**
  * Simple Machines' menu slots with exact values. FE is split into two 16 bit halves because menus sync shorts.
@@ -9,6 +11,8 @@ import net.minecraft.world.inventory.ContainerData;
 public final class MachineMenuData implements ContainerData {
     public static final int PROGRESS = 0, TOTAL = 1, ENERGY_LO = 2, ENERGY_HI = 3, CAPACITY_LO = 4, CAPACITY_HI = 5, GAUGE = 6, MODE = 7, INFO = 8;
     public static final int COUNT = 9;
+    /** {@link Drive#menuFuel} values. */
+    public static final int FUEL_NONE = 0, FUEL_ANY = 1, FUEL_SOLID = 2;
 
     private final MachineBlockEntity m;
 
@@ -61,6 +65,23 @@ public final class MachineMenuData implements ContainerData {
 
     public static boolean sendsOnly(ContainerData d) {
         return (d.get(INFO) & 1 << 10) != 0;
+    }
+
+    /** What the fuel slot takes: {@link #FUEL_NONE}, {@link #FUEL_ANY} or {@link #FUEL_SOLID}. */
+    public static int fuel(ContainerData d) {
+        return d.get(INFO) >> 11 & 3;
+    }
+
+    /**
+     * Client-safe fuel slot check for {@code Slot.mayPlace}: false while the drive takes no fuel (a crank), so coal does
+     * not flicker into the slot and bounce back. The server still filters with {@link Drive#acceptsFuel}.
+     */
+    public static boolean acceptsFuel(ContainerData d, Level level, ItemStack stack) {
+        return switch (fuel(d)) {
+            case FUEL_ANY -> Fuels.isFuel(level, stack);
+            case FUEL_SOLID -> Fuels.isSolid(level, stack);
+            default -> false;
+        };
     }
 
     /** Progress 0..1. */

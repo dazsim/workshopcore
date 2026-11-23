@@ -23,6 +23,14 @@ public interface Drive {
         return false;
     }
 
+    /**
+     * What the fuel slot takes, for client menus that cannot ask {@link #acceptsFuel}: {@link MachineMenuData#FUEL_NONE},
+     * {@link MachineMenuData#FUEL_ANY} or {@link MachineMenuData#FUEL_SOLID}. Sent in {@link MachineMenuData#INFO}.
+     */
+    default int menuFuel(MachineBlockEntity machine) {
+        return MachineMenuData.FUEL_NONE;
+    }
+
     /** True if an empty hand works this drive (a crank) instead of opening the menu. */
     default boolean handlesEmptyHand() {
         return false;

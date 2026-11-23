@@ -552,7 +552,9 @@ Saved keys (Simple Machines' layout): `wc_layout` (1), `Items`, `energy`, `progr
 
 On 26.x an empty ingredient in a recipe JSON (such as `[]`) makes the server refuse to load, rather than skipping that recipe. Give every ingredient at least one item or a tag.
 
-Menus: `MachineMenuData` (`menuData()`) has 9 slots: `PROGRESS`, `TOTAL`, `ENERGY_LO`/`HI`, `CAPACITY_LO`/`HI`, `GAUGE` (0..1000), `MODE` (`menuMode()`, the redstone mode by default) and `INFO` (`menuInfo()`, Simple Machines' layout: upgrade counts in bits 0 to 7 from `menuUpgrades()`, voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends). Read them with `MachineMenuData.energy(data)`, `capacity(data)`, `progress(data)`, `gauge(data)`, `upgrades(data)`, `voltage(data)` and `sendsOnly(data)`. Use a `SimpleContainerData(MachineMenuData.COUNT)` on the client.
+Menus: `MachineMenuData` (`menuData()`) has 9 slots: `PROGRESS`, `TOTAL`, `ENERGY_LO`/`HI`, `CAPACITY_LO`/`HI`, `GAUGE` (0..1000), `MODE` (`menuMode()`, the redstone mode by default) and `INFO` (`menuInfo()`, Simple Machines' layout: upgrade counts in bits 0 to 7 from `menuUpgrades()`, voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends, and what the fuel slot takes in bits 11 and 12 from `Drive.menuFuel`: `FUEL_NONE`, `FUEL_ANY` or `FUEL_SOLID`). Read them with `MachineMenuData.energy(data)`, `capacity(data)`, `progress(data)`, `gauge(data)`, `upgrades(data)`, `voltage(data)`, `sendsOnly(data)` and `fuel(data)`. Use a `SimpleContainerData(MachineMenuData.COUNT)` on the client.
+
+Fuel slots in menus: return `MachineMenuData.acceptsFuel(data, player.level(), stack)` from the slot's `mayPlace`. It is safe on the client and matches the drive: nothing on a crank or energy machine, solid fuel for a `solidOnly()` FuelDrive, any furnace fuel otherwise. Without it the client slot takes coal on a crank machine and the server sends it back, so it flickers. A FuelDrive with a custom `accepts` filter shows as any fuel on the client; the server still filters with `Drive.acceptsFuel`. Custom drives that burn fuel should override `menuFuel`.
 
 #### Drives
 
@@ -599,7 +601,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - `WorkBlockEntity` is gone. Extend `MachineBlockEntity` or `ProcessMachine<R>`.
 - Fuel slots take only what the drive accepts (`Drive.acceptsFuel`). Before, any furnace fuel went in whatever the drive. `Drives.FUEL` is now a `FuelDrive` (same behaviour).
 - `MachineComponents` has a `panels` type before `storageKey`. The old 6 argument constructor still works and leaves it null.
-- `MachineMenuData.COUNT` is 9 (adds `MODE` and `INFO`). Menus that use the constant need no change.
+- `MachineMenuData.COUNT` is 9 (adds `MODE` and `INFO`). Menus that use the constant need no change. Fuel slots should switch from `Fuels.isFuel` to `MachineMenuData.acceptsFuel(data, level, stack)` in `mayPlace`.
 - Loot tables gain `survives_explosion`, and the command line now picks the tool from the block's mineable tag. Regenerate, and pass `--any-tool` (or `--tool none`) for machines that should drop when mined by hand or with any tool. Add `workshopcore:panels` if you pass your own `--components`.
 - Private machines now refuse a stranger's crank and screwdriver (disassembly and output toggles), not only the menu.
 - Behaviour change since alpha.1 (for changelogs): a fully wound crank shows "Fully wound" instead of opening the menu. Sneak with an empty hand to open it.
