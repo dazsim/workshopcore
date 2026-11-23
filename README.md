@@ -572,6 +572,8 @@ Fuel drives: `FuelDrive.builder().burn(Burn.VANILLA | WHILE_WORKING | UNTIL_FULL
 
 `MachineExtras.toMachine(chassisBe, machineBe)` runs after finishing, and `toChassis(machineBe, chassisBe)` after disassembly. `fromCoreItem(stack, chassisBe)` runs when the core goes on, and `toCoreItem(chassisBe, stack)` when the core comes off or drops, so data riding on the core item (Simple Machines' quarry drill) survives; Core then clears `extraData()`. Register it per core. A chassis block entity can be subclassed for keys of your own.
 
+Machines not yet ported to `MachineBlockEntity` can still finish on a Core chassis. Register a core whose machine block's block entity implements `AssembledMachine`: when the screwdriver finishes the chassis, Core places the block and calls `fromChassis(MachineParts parts, ChassisBlockEntity chassis, Player player)` (player may be null). `MachineParts` is a public record of item ids: `core`, `board`, `drive` (the power part), `worktop`, `panels`, `upgrades` (in fitted order) and `energy`. The old chassis block entity is passed so its `extraData()` can be read; `MachineExtras.toMachine` is not called for these machines. `ChassisBlockEntity.parts()` and `MachineBlockEntity.parts()` return the same record. Disassembly of such machines stays with the mod for now.
+
 `MachineCore.builder(...).keepEnergyOnDisassemble()` keeps the machine's energy in the chassis (`energy`) and gives it back when it is finished again. Off by default, as in Simple Machines.
 
 #### Loot tables
@@ -607,6 +609,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - Behaviour change since alpha.1 (for changelogs): a fully wound crank shows "Fully wound" instead of opening the menu. Sneak with an empty hand to open it.
 - `allowNoBoard()` was not added: More Foods keeps the control board on its kitchen machines and no other consumer needs it.
 - A firebox or crank machine no longer exposes energy.
+- New `AssembledMachine` and `MachineParts`: a block entity that does not extend `MachineBlockEntity` gets its parts when a Core chassis is finished into it.
 - `ProcessMachine` searches for a recipe again when an input count changes, not only the item, so counted recipes no longer stick on "no recipe" when a stack grows. `onInputChanged` also fires on count changes through `setItem`.
 
 #### Energy and transfer

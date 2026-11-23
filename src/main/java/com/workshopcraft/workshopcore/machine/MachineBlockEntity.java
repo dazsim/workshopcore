@@ -333,6 +333,13 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         sync();
     }
 
+    /** The fitted parts, worktop included, as {@link MachineParts}. Energy is set only if the core keeps it on disassembly. */
+    public MachineParts parts() {
+        final Parts c = toParts();
+        c.worktop = worktop;
+        return MachineParts.of(c);
+    }
+
     /** The parts that go back on the chassis on disassembly, all but the worktop. */
     Parts toParts() {
         final Parts c = new Parts();

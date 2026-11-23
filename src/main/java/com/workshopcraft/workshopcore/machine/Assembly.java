@@ -239,6 +239,8 @@ public final class Assembly {
             m.fromChassis(parts);
             if (m.ownable() && player != null) m.ownership().setOwner(player.getUUID());
             if (core.extras() != null) core.extras().toMachine(be, m);
+        } else if (level.getBlockEntity(pos) instanceof AssembledMachine m) {
+            m.fromChassis(MachineParts.of(parts), be, player);
         }
         return true;
     }

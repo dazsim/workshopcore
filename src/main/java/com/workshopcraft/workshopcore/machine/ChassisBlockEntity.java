@@ -86,6 +86,11 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         extra = new CompoundTag();
     }
 
+    /** The parts fitted so far. A loose upgrade is not included. */
+    public MachineParts parts() {
+        return MachineParts.of(Parts.of(this));
+    }
+
     void clearParts() {
         core = board = drive = worktop = panels = looseUpgrade = null;
         energy = 0;
