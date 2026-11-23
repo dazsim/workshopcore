@@ -67,7 +67,7 @@ tasks {
         )
         inputs.properties(props)
         filesMatching("META-INF/neoforge.mods.toml") { expand(props) }
-        exclude("fabric.mod.json", "META-INF/mods.toml", "workshopcore.accesswidener")
+        exclude("fabric.mod.json", "META-INF/mods.toml", "workshopcore.accesswidener", "resourcepacks/**")
         if (modern) exclude("workshopcore.mixins.json")
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }

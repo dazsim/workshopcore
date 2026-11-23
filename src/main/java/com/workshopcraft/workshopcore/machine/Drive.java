@@ -1,25 +1,40 @@
 package com.workshopcraft.workshopcore.machine;
 
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
-/** What powers a machine. Built in: {@link Drives#CRANK}, {@link Drives#FUEL}, {@link Drives#ENERGY}. */
+/** What powers a machine. Built in: {@link Drives#CRANK}, {@link Drives#FUEL}, {@link Drives#ENERGY}. Register yours with {@link Drives#register}. */
 public interface Drive {
-    /** Called on each server tick the machine has work. Return true to advance progress by one tick. */
-    boolean run(WorkBlockEntity machine, ServerLevel level, int energyCost);
+    /** One work step costing cost FE (energy drives). Return true if the step may run. Server side only. */
+    boolean tryStep(MachineBlockEntity machine, int cost);
 
-    /** Empty hand use on the machine. Return true if the drive handled it. */
-    default boolean crank(WorkBlockEntity machine, Player player) {
-        return false;
-    }
-
-    /** Fill level 0..1000 for menus. */
-    default int level(WorkBlockEntity machine) {
+    /** Fill level 0..1000 for menus: crank wind, fuel left or stored energy. */
+    default int gauge(MachineBlockEntity machine) {
         return 0;
     }
 
-    /** True if this drive takes its power from the machine's EnergyBuffer. */
+    /** True if this drive runs on the machine's EnergyBuffer. Only then do loaders expose energy. */
     default boolean usesEnergy() {
         return false;
+    }
+
+    /** True if this stack can go in the machine's fuel slot. */
+    default boolean acceptsFuel(MachineBlockEntity machine, ItemStack stack) {
+        return false;
+    }
+
+    /** True if an empty hand works this drive (a crank) instead of opening the menu. */
+    default boolean handlesEmptyHand() {
+        return false;
+    }
+
+    /** Empty hand use. Return false if nothing happened, e.g. the crank is fully wound. */
+    default boolean crank(MachineBlockEntity machine, Player player) {
+        return false;
+    }
+
+    /** Voltage this drive takes when neither the power part nor the core names one. */
+    default Voltage voltageRating() {
+        return Voltage.NONE;
     }
 }

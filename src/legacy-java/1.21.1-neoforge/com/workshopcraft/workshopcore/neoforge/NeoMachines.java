@@ -2,7 +2,7 @@ package com.workshopcraft.workshopcore.neoforge;
 
 import com.workshopcraft.workshopcore.machine.EnergyBuffer;
 import com.workshopcraft.workshopcore.machine.Transfer;
-import com.workshopcraft.workshopcore.machine.WorkBlockEntity;
+import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,7 +24,7 @@ import com.workshopcraft.workshopcore.machine.Machines;
 import java.util.function.Supplier;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 
-/** 1.21.1 NeoForge capabilities for {@link WorkBlockEntity}, plus the Transfer and energy hooks. */
+/** 1.21.1 NeoForge capabilities for {@link MachineBlockEntity}, plus the Transfer and energy hooks. */
 final class NeoMachines {
     private static final int BUCKET = 1000;
 
@@ -74,12 +74,12 @@ final class NeoMachines {
     }
 
     private static void capabilities(RegisterCapabilitiesEvent e) {
-        for (Supplier<? extends BlockEntityType<? extends WorkBlockEntity>> s : Machines.exposed()) register(e, s.get());
+        for (Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> s : Machines.exposed()) register(e, s.get());
     }
 
-    private static <T extends WorkBlockEntity> void register(RegisterCapabilitiesEvent e, BlockEntityType<T> type) {
-        e.registerBlockEntity(Capabilities.ItemHandler.BLOCK, type, (be, side) -> side == null ? new InvWrapper(be) : new SidedInvWrapper(be, side));
-        e.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, type, (be, side) -> be.energyHandle(Energy::new));
+    private static <T extends MachineBlockEntity> void register(RegisterCapabilitiesEvent e, BlockEntityType<T> type) {
+        e.registerBlockEntity(Capabilities.ItemHandler.BLOCK, type, (be, side) -> !be.exposed() ? null : side == null ? new InvWrapper(be) : new SidedInvWrapper(be, side));
+        e.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, type, (be, side) -> be.energyExposed(side) ? be.energyHandle(side, Energy::new) : null);
     }
 
     static int moveItems(IItemHandler src, IItemHandler dst, int max, Predicate<ItemStack> filter) {
@@ -97,22 +97,26 @@ final class NeoMachines {
         return moved;
     }
 
-    /** EnergyBuffer as NeoForge energy. */
+    /** A machine's EnergyBuffer as NeoForge energy for one side. */
     static final class Energy implements IEnergyStorage {
+        private final MachineBlockEntity machine;
         private final EnergyBuffer buffer;
+        private final Direction side;
 
-        Energy(EnergyBuffer buffer) {
-            this.buffer = buffer;
+        Energy(MachineBlockEntity machine, Direction side) {
+            this.machine = machine;
+            this.buffer = machine.energy();
+            this.side = side;
         }
 
         @Override
         public int receiveEnergy(int max, boolean simulate) {
-            return buffer.receive(max, simulate);
+            return machine.energyIn(side) ? buffer.receive(max, simulate) : 0;
         }
 
         @Override
         public int extractEnergy(int max, boolean simulate) {
-            return buffer.extract(max, simulate);
+            return machine.energyOut(side) ? buffer.extract(max, simulate) : 0;
         }
 
         @Override
@@ -127,12 +131,12 @@ final class NeoMachines {
 
         @Override
         public boolean canExtract() {
-            return buffer.maxOut > 0;
+            return buffer.maxOut > 0 && machine.energyOut(side);
         }
 
         @Override
         public boolean canReceive() {
-            return buffer.maxIn > 0;
+            return buffer.maxIn > 0 && machine.energyIn(side);
         }
     }
 }

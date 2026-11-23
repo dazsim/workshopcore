@@ -2,7 +2,6 @@ package com.workshopcraft.workshopcore.machine;
 
 import com.workshopcraft.workshopcore.Ids;
 import com.workshopcraft.workshopcore.compat.Players;
-import com.workshopcraft.workshopcore.machine.internal.NameProperty;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +21,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Property;
 
 /**
  * Part assembly on a {@link ChassisBlock}, in Simple Machines' order with a power stage: core, control board, power
@@ -127,7 +127,7 @@ public final class Assembly {
             case FRAME -> {
                 final MachineCore c = core(stack);
                 if (c != null) {
-                    if (chassis.coreProperty() != null && !chassis.coreProperty().allows(c.name())) {
+                    if (!chassis.acceptsCore(c)) {
                         Players.overlay(player, Component.translatable(MSG + "core_refused"));
                         return true;
                     }
@@ -205,7 +205,7 @@ public final class Assembly {
             final MachineCore core = core(be.core);
             Players.overlay(player, Component.translatable(MSG + "upgrade_fitted", be.upgrades.size(), core == null ? be.upgrades.size() : core.upgradeSlots()));
         } else if (stage == ChassisStage.WORKTOP_LOOSE) {
-            if (!finish(state, level, pos, be)) return false;
+            if (!finish(state, level, pos, be, player)) return false;
         } else if (stage.loose()) {
             level.setBlock(pos, state.setValue(ChassisBlock.STEP, stage.step() + 1), Block.UPDATE_ALL);
         } else {
@@ -216,9 +216,13 @@ public final class Assembly {
         return true;
     }
 
-    private static boolean finish(BlockState state, Level level, BlockPos pos, ChassisBlockEntity be) {
+    private static boolean finish(BlockState state, Level level, BlockPos pos, ChassisBlockEntity be, Player player) {
         final MachineCore core = core(be.core);
         if (core == null || !(state.getBlock() instanceof ChassisBlock chassis)) return false;
+        if (core.machine() instanceof MachineBlock tall && tall.height() > 1 && !level.getBlockState(pos.above()).canBeReplaced()) {
+            Players.overlay(player, Component.translatable(MSG + "needs_space"));
+            return false;
+        }
         BlockState next = core.machine().defaultBlockState();
         next = next.setValue(BlockStateProperties.HORIZONTAL_FACING, state.getValue(BlockStateProperties.HORIZONTAL_FACING));
         if (next.getBlock() instanceof MachineBlock mb) {
@@ -229,7 +233,12 @@ public final class Assembly {
         final Parts parts = Parts.of(be);
         be.clearParts();
         level.setBlock(pos, next, Block.UPDATE_ALL);
-        if (level.getBlockEntity(pos) instanceof WorkBlockEntity m) m.fromChassis(parts);
+        if (next.getBlock() instanceof MachineBlock mb) mb.placeUpper(level, pos, next);
+        if (level.getBlockEntity(pos) instanceof MachineBlockEntity m) {
+            m.fromChassis(parts);
+            if (m.ownable() && player != null) m.ownership().setOwner(player.getUUID());
+            if (core.extras() != null) core.extras().toMachine(be, m);
+        }
         return true;
     }
 
@@ -292,7 +301,7 @@ public final class Assembly {
     }
 
     /** Turns a finished machine back into its chassis at the panels-fixed stage. The worktop pops off; contents spill. */
-    public static boolean disassemble(Level level, BlockPos pos, WorkBlockEntity machine) {
+    public static boolean disassemble(Level level, BlockPos pos, MachineBlockEntity machine) {
         final BlockState old = level.getBlockState(pos);
         final String tier = old.getBlock() instanceof MachineBlock mb ? mb.tier(old).name() : null;
         final ChassisBlock chassis = ChassisBlock.forMachine(old.getBlock(), tier);
@@ -308,9 +317,11 @@ public final class Assembly {
         next = withName(next, chassis.panelProperty(), panel);
         final boolean panelled = parts.panels != null || !Finishes.NONE.equals(panel);
         next = next.setValue(ChassisBlock.STEP, (panelled ? ChassisStage.PANELS_FIXED : ChassisStage.POWER_FIXED).step());
+        if (old.getBlock() instanceof MachineBlock mb) mb.removeUpper(level, pos);
         level.setBlock(pos, next, Block.UPDATE_ALL);
         if (level.getBlockEntity(pos) instanceof ChassisBlockEntity be) {
             parts.applyTo(be);
+            if (core.extras() != null) core.extras().toChassis(machine, be);
             be.changed();
         }
         final ItemStack top = stack(worktop);
@@ -342,7 +353,7 @@ public final class Assembly {
         if (!s.isEmpty()) out.add(s);
     }
 
-    private static ItemStack stack(Identifier id) {
+    static ItemStack stack(Identifier id) {
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return ItemStack.EMPTY;
         //? if >=26.1 {
         return new ItemStack(BuiltInRegistries.ITEM.getValue(id));
@@ -361,7 +372,7 @@ public final class Assembly {
     }
 
     private static boolean acceptsFinish(ChassisBlock chassis, MachineCore core, String finish) {
-        if (Finishes.NONE.equals(finish) || chassis.panelProperty() == null || !chassis.panelProperty().allows(finish)) return false;
+        if (Finishes.NONE.equals(finish) || !chassis.panelValues().contains(finish)) return false;
         return core == null || !(core.machine() instanceof MachineBlock mb) || mb.acceptsPanel(finish);
     }
 
@@ -369,8 +380,8 @@ public final class Assembly {
         return core != null && core.machine() instanceof MachineBlock mb && mb.allowsNoPanel();
     }
 
-    private static BlockState withName(BlockState state, NameProperty property, String value) {
-        if (property == null || !state.hasProperty(property) || !property.allows(value)) return state;
+    private static BlockState withName(BlockState state, Property<String> property, String value) {
+        if (property == null || !state.hasProperty(property) || !property.getPossibleValues().contains(value)) return state;
         return state.setValue(property, value);
     }
 

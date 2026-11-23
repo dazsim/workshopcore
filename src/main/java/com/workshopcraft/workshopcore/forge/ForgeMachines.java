@@ -2,7 +2,7 @@ package com.workshopcraft.workshopcore.forge;
 
 import com.workshopcraft.workshopcore.machine.EnergyBuffer;
 import com.workshopcraft.workshopcore.machine.Transfer;
-import com.workshopcraft.workshopcore.machine.WorkBlockEntity;
+import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -21,7 +21,7 @@ import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.items.wrapper.InvWrapper;
 import net.minecraftforge.items.wrapper.SidedInvWrapper;
 
-/** Forge capabilities for {@link WorkBlockEntity}, plus the Transfer and energy hooks. */
+/** Forge capabilities for {@link MachineBlockEntity}, plus the Transfer and energy hooks. */
 public final class ForgeMachines {
     private static final int BUCKET = 1000;
 
@@ -86,23 +86,26 @@ public final class ForgeMachines {
 
     /** Lazily built, cached capabilities of one machine. */
     public static final class Caps {
-        private final WorkBlockEntity be;
+        private final MachineBlockEntity be;
         private final LazyOptional<?>[] items = new LazyOptional<?>[7];
-        private LazyOptional<IEnergyStorage> energy;
+        private final LazyOptional<?>[] energy = new LazyOptional<?>[7];
 
-        public Caps(WorkBlockEntity be) {
+        public Caps(MachineBlockEntity be) {
             this.be = be;
         }
 
         public <T> LazyOptional<T> get(Capability<T> cap, Direction side) {
             if (cap == ForgeCapabilities.ITEM_HANDLER) {
+                if (!be.exposed()) return LazyOptional.empty();
                 final int i = side == null ? 6 : side.ordinal();
                 if (items[i] == null) items[i] = LazyOptional.of(() -> side == null ? new InvWrapper(be) : new SidedInvWrapper(be, side));
                 return items[i].cast();
             }
             if (cap == ForgeCapabilities.ENERGY) {
-                if (energy == null) energy = LazyOptional.of(() -> be.energyHandle(Energy::new));
-                return energy.cast();
+                if (!be.energyExposed(side)) return LazyOptional.empty();
+                final int i = side == null ? 6 : side.ordinal();
+                if (energy[i] == null) energy[i] = LazyOptional.of(() -> be.energyHandle(side, Energy::new));
+                return energy[i].cast();
             }
             return null;
         }
@@ -112,27 +115,33 @@ public final class ForgeMachines {
                 if (items[i] != null) items[i].invalidate();
                 items[i] = null;
             }
-            if (energy != null) energy.invalidate();
-            energy = null;
+            for (int i = 0; i < energy.length; i++) {
+                if (energy[i] != null) energy[i].invalidate();
+                energy[i] = null;
+            }
         }
     }
 
-    /** EnergyBuffer as Forge Energy. */
+    /** A machine's EnergyBuffer as Forge Energy for one side. */
     public static final class Energy implements IEnergyStorage {
+        private final MachineBlockEntity machine;
         private final EnergyBuffer buffer;
+        private final Direction side;
 
-        public Energy(EnergyBuffer buffer) {
-            this.buffer = buffer;
+        public Energy(MachineBlockEntity machine, Direction side) {
+            this.machine = machine;
+            this.buffer = machine.energy();
+            this.side = side;
         }
 
         @Override
         public int receiveEnergy(int max, boolean simulate) {
-            return buffer.receive(max, simulate);
+            return machine.energyIn(side) ? buffer.receive(max, simulate) : 0;
         }
 
         @Override
         public int extractEnergy(int max, boolean simulate) {
-            return buffer.extract(max, simulate);
+            return machine.energyOut(side) ? buffer.extract(max, simulate) : 0;
         }
 
         @Override
@@ -147,12 +156,12 @@ public final class ForgeMachines {
 
         @Override
         public boolean canExtract() {
-            return buffer.maxOut > 0;
+            return buffer.maxOut > 0 && machine.energyOut(side);
         }
 
         @Override
         public boolean canReceive() {
-            return buffer.maxIn > 0;
+            return buffer.maxIn > 0 && machine.energyIn(side);
         }
     }
 }

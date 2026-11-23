@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
@@ -78,13 +79,34 @@ public class ChassisBlock extends CompatEntityBlock implements ScrewdriverTarget
     }
 
     /** The "core" property, or null when this chassis does not show its core. */
-    public NameProperty coreProperty() {
+    public Property<String> coreProperty() {
         return coreProperty;
     }
 
     /** The "panel" property, or null when this chassis does not show panels. */
-    public NameProperty panelProperty() {
+    public Property<String> panelProperty() {
         return panelProperty;
+    }
+
+    /** Core names this chassis shows, "none" first; empty when it lists no cores. */
+    public List<String> coreValues() {
+        return coreProperty == null ? List.of() : coreProperty.getPossibleValues();
+    }
+
+    /** Finishes this chassis shows, "none" first; empty when it lists none. */
+    public List<String> panelValues() {
+        return panelProperty == null ? List.of() : panelProperty.getPossibleValues();
+    }
+
+    /**
+     * Whether a core may go on. With {@link Builder#cores} only the listed cores fit. Without, the core's machine must
+     * come from the same mod as this chassis and, when it lists tiers, include this chassis' tier.
+     */
+    public boolean acceptsCore(MachineCore core) {
+        if (coreProperty != null) return coreProperty.allows(core.name());
+        final Block machine = core.machine();
+        if (!BuiltInRegistries.BLOCK.getKey(machine).getNamespace().equals(BuiltInRegistries.BLOCK.getKey(this).getNamespace())) return false;
+        return !(machine instanceof MachineBlock mb) || mb.hasTier(tier.name());
     }
 
     public static ChassisStage stage(BlockState state) {

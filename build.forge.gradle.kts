@@ -83,7 +83,7 @@ tasks {
         )
         inputs.properties(props)
         filesMatching("META-INF/mods.toml") { expand(props) }
-        exclude("fabric.mod.json", "META-INF/neoforge.mods.toml", "workshopcore.accesswidener",
+        exclude("fabric.mod.json", "META-INF/neoforge.mods.toml", "workshopcore.accesswidener", "resourcepacks/**",
             "assets/workshopcore/items/**", "data/*/recipe/**", "data/*/advancement/**",
             "data/*/tags/item/**", "data/*/tags/block/**")
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE

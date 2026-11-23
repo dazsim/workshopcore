@@ -74,6 +74,8 @@ tasks {
         if (!modern) {
             filesMatching("fabric.mod.json") { filter(StripLegacyFabricJson::class.java) }
             exclude("workshopcore.accesswidener")
+        } else {
+            exclude("resourcepacks/**")
         }
         if (sc.current.parsed < "1.21") {
             exclude("assets/workshopcore/items/**", "data/*/recipe/**", "data/*/advancement/**",

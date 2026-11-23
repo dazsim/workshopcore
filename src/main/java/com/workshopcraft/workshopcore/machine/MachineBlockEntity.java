@@ -1,0 +1,785 @@
+package com.workshopcraft.workshopcore.machine;
+
+import com.workshopcraft.workshopcore.compat.CompatContainerBlockEntity;
+import com.workshopcraft.workshopcore.compat.ItemContainers;
+import com.workshopcraft.workshopcore.compat.Players;
+import com.workshopcraft.workshopcore.compat.ValueInput;
+import com.workshopcraft.workshopcore.compat.ValueOutput;
+import com.workshopcraft.workshopcore.machine.internal.Layout;
+import com.workshopcraft.workshopcore.screwdriver.ScrewdriverContext;
+import com.workshopcraft.workshopcore.screwdriver.ScrewdriverResult;
+import com.workshopcraft.workshopcore.screwdriver.ScrewdriverTarget;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.BiFunction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Containers;
+import net.minecraft.world.WorldlyContainer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+//? if >=26.1 {
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.core.component.DataComponentMap;
+//?} else if >=1.20.5 {
+/*import com.workshopcraft.workshopcore.compat.DataComponentGetter;
+import net.minecraft.core.component.DataComponentMap;
+*///?} else {
+/*import com.workshopcraft.workshopcore.compat.DataComponentGetter;
+import com.workshopcraft.workshopcore.compat.component.DataComponentMap;
+*///?}
+
+/**
+ * Machine base in Simple Machines' model. Each tick runs {@link #work} 1 + extra half steps / 2 times; the drive pays
+ * for each step through {@link #tryStep}. Sided slots, an energy buffer sized by tier and upgrades, per-side energy
+ * in and out, an {@link #exposed()} gate, auto-output on sides toggled with a screwdriver, optional ownership.
+ * Saved in Simple Machines' layout (Items, progress, total, energy, worktop, outputs, upgrades, owner, private) plus
+ * Core's drive, board, panels, drive_ticks, drive_total and wc_layout. Tier and panel are block state. Mined, the
+ * machine item keeps energy, worktop, upgrades, drive and board through {@link #machineComponents()}.
+ * A chassis is optional: a machine block entity placed on its own works with its core's default drive.
+ */
+public abstract class MachineBlockEntity extends CompatContainerBlockEntity implements WorldlyContainer, ScrewdriverTarget {
+    public static final int PUSH_INTERVAL = 8;
+    public static final int PUSH_COUNT = 16;
+    private static final int[] NO_SLOTS = new int[0];
+
+    private NonNullList<ItemStack> items;
+    private final int[] slots;
+    private final int baseCapacity;
+    private final int baseIn;
+    private final int baseOut;
+    private final EnergyBuffer energy;
+    private final Object[] energyHandles = new Object[7];
+    private final Ownership ownership = new Ownership(this::sync);
+    private final MachineMenuData menuData = new MachineMenuData(this);
+    private int outputs;
+    private int boost;
+    private int capState = -1;
+    private Boolean hasOutputs;
+    private Identifier worktop;
+    private Identifier panels;
+    private Identifier board;
+    private Identifier drive;
+    private final List<Identifier> upgrades = new ArrayList<>();
+    private List<MachineUpgrade> upgradeCache;
+    private Drive driveCache;
+    private int halfSteps;
+    public int progress;
+    public int total;
+    public int driveTicks;
+    public int driveTotal;
+
+    protected MachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int size, int energyCapacity, int maxEnergyIn) {
+        this(type, pos, state, size, energyCapacity, maxEnergyIn, 0);
+    }
+
+    /** maxEnergyOut above 0 makes a producer: energy is exposed whatever the drive, and pushed out of {@link #energyOut} sides. */
+    protected MachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int size, int energyCapacity, int maxEnergyIn, int maxEnergyOut) {
+        super(type, pos, state);
+        this.items = NonNullList.withSize(size, ItemStack.EMPTY);
+        this.slots = new int[size];
+        for (int i = 0; i < size; i++) slots[i] = i;
+        this.baseCapacity = energyCapacity;
+        this.baseIn = maxEnergyIn;
+        this.baseOut = maxEnergyOut;
+        this.energy = new EnergyBuffer(energyCapacity, maxEnergyIn, maxEnergyOut, this::setChanged);
+    }
+
+    /** One work step. Return true if the machine worked (lit). Pay for it with {@link #tryStep}. */
+    protected abstract boolean work(ServerLevel level);
+
+    protected boolean isInput(int slot) {
+        return false;
+    }
+
+    protected boolean isOutput(int slot) {
+        return false;
+    }
+
+    /** Extra input filter, e.g. "has a recipe". */
+    protected boolean accepts(int slot, ItemStack stack) {
+        return true;
+    }
+
+    /** Called when an input slot's item changes through the container. */
+    protected void onInputChanged(int slot) {
+    }
+
+    /** Slot burned by {@link Drives#FUEL}, or -1. */
+    public int fuelSlot() {
+        return -1;
+    }
+
+    /** FE per work step for {@link Drives#ENERGY}. */
+    public int energyPerStep() {
+        return 10;
+    }
+
+    /** Item component types for the mined machine item. Override to use your own (Simple Machines). */
+    public MachineComponents machineComponents() {
+        return MachineComponents.CORE;
+    }
+
+    /** Namespace for bare ids in saved upgrade lists. Defaults to the block entity type's namespace. */
+    protected String bareNamespace() {
+        return BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(getType()).getNamespace();
+    }
+
+    /** Drive when nothing else supplies one. */
+    protected Drive fallbackDrive() {
+        return Drives.CRANK;
+    }
+
+    /** Gate for every capability: items, energy. False hides the machine from pipes and cables. */
+    public boolean exposed() {
+        return true;
+    }
+
+    /** True if energy enters on side (null = unsided). Default: any side while maxIn is above 0. */
+    public boolean energyIn(Direction side) {
+        return energy.maxIn > 0;
+    }
+
+    /** True if energy leaves on side (null = unsided). Default: any side while maxOut is above 0. */
+    public boolean energyOut(Direction side) {
+        return energy.maxOut > 0;
+    }
+
+    /** True if the machine has energy to show: the drive uses it, or it produces. */
+    public boolean hasEnergy() {
+        return drive().usesEnergy() || baseOut > 0;
+    }
+
+    /** What loaders check before handing out an energy handle for side. */
+    public final boolean energyExposed(Direction side) {
+        return exposed() && hasEnergy() && (side == null || energyIn(side) || energyOut(side));
+    }
+
+    /** True if any slot is an output; the screwdriver output toggle only runs then. */
+    public boolean hasOutputs() {
+        if (hasOutputs == null) {
+            boolean any = false;
+            for (int s : slots) any |= isOutput(s);
+            hasOutputs = any;
+        }
+        return hasOutputs;
+    }
+
+    /** Output sides bitmask for a newly built or placed machine. */
+    public int defaultOutputs(BlockState state) {
+        return 0;
+    }
+
+    public MachineCore core() {
+        return Assembly.coreFor(getBlockState().getBlock());
+    }
+
+    public MachineBlock machineBlock() {
+        return getBlockState().getBlock() instanceof MachineBlock mb ? mb : null;
+    }
+
+    public ChassisTier tier() {
+        final MachineBlock mb = machineBlock();
+        return mb != null ? mb.tier(getBlockState()) : ChassisTier.BASIC;
+    }
+
+    public String panel() {
+        final MachineBlock mb = machineBlock();
+        return mb != null ? mb.panel(getBlockState()) : Finishes.NONE;
+    }
+
+    /** The worktop item id, falling back to the machine block's default. */
+    public Identifier worktop() {
+        if (worktop != null) return worktop;
+        final MachineBlock mb = machineBlock();
+        return mb != null ? mb.defaultWorktop() : null;
+    }
+
+    /** The panels item fitted, falling back to the registered panels for the block's finish. */
+    public Identifier panels() {
+        if (panels != null) return panels;
+        final String finish = panel();
+        return Finishes.NONE.equals(finish) ? null : Finishes.panels(finish);
+    }
+
+    public Identifier board() {
+        return board;
+    }
+
+    /** The power part item id, or null. */
+    public Identifier driveId() {
+        return drive;
+    }
+
+    public PowerPart powerPart() {
+        return PowerParts.get(drive);
+    }
+
+    public List<Identifier> upgrades() {
+        return Collections.unmodifiableList(upgrades);
+    }
+
+    public List<MachineUpgrade> upgradeList() {
+        if (upgradeCache == null) {
+            final List<MachineUpgrade> out = new ArrayList<>();
+            for (Identifier id : upgrades) {
+                final MachineUpgrade u = Assembly.upgrade(id);
+                if (u != null) out.add(u);
+            }
+            upgradeCache = List.copyOf(out);
+        }
+        return upgradeCache;
+    }
+
+    /** Power part drive, then a drive upgrade, then the core's default drive, then {@link #fallbackDrive()}. Cached. */
+    public Drive drive() {
+        if (driveCache == null) driveCache = resolveDrive();
+        return driveCache;
+    }
+
+    private Drive resolveDrive() {
+        final PowerPart p = powerPart();
+        if (p != null && p.drive() != null) return p.drive();
+        for (MachineUpgrade u : upgradeList()) if (u.drive() != null) return u.drive();
+        final MachineCore c = core();
+        if (c != null && c.defaultDrive() != null) return c.defaultDrive();
+        return fallbackDrive();
+    }
+
+    /** Sum of the upgrades' extra half steps. */
+    public int extraHalfSteps() {
+        return halfSteps;
+    }
+
+    /** Lets the drive pay for one step costing cost FE. */
+    public boolean tryStep(int cost) {
+        return drive().tryStep(this, cost);
+    }
+
+    public EnergyBuffer energy() {
+        return energy;
+    }
+
+    /** Synced menu values, see {@link MachineMenuData}. */
+    public ContainerData menuData() {
+        return menuData;
+    }
+
+    /** One cached loader handle per side (index 6 for null), used by the loader adapters. */
+    @SuppressWarnings("unchecked")
+    public <T> T energyHandle(Direction side, BiFunction<MachineBlockEntity, Direction, T> factory) {
+        final int i = side == null ? 6 : side.ordinal();
+        if (energyHandles[i] == null) energyHandles[i] = factory.apply(this, side);
+        return (T) energyHandles[i];
+    }
+
+    /** Recomputes drive, energy size and step boost from the parts. Called when parts change. */
+    protected void applyParts() {
+        final Drive before = driveCache;
+        upgradeCache = null;
+        driveCache = null;
+        final PowerPart p = powerPart();
+        int floor = p == null ? 0 : p.capacityFloor();
+        double storageAdd = 0, intakeAdd = 0;
+        int half = 0;
+        for (MachineUpgrade u : upgradeList()) {
+            storageAdd += u.storageAdd();
+            intakeAdd += u.intakeAdd();
+            half += u.extraHalfSteps();
+            floor = Math.max(floor, u.capacityFloor());
+        }
+        halfSteps = half;
+        final double ts = tier().storage();
+        energy.capacity = Math.max(floor, (int) (baseCapacity * ts * (1 + storageAdd)));
+        int in = (int) (baseIn * ts * (1 + intakeAdd));
+        final int cap = p != null ? p.intake() : 0;
+        if (cap > 0) in = in > 0 ? Math.min(in, cap) : cap;
+        else if (in <= 0 && energy.capacity > 0 && drive().usesEnergy()) in = Voltage.LV.rate();
+        energy.maxIn = in;
+        energy.maxOut = (int) (baseOut * ts);
+        energy.energy = Math.min(energy.energy, energy.capacity);
+        if (before != null && before != drive()) invalidateCapabilities();
+    }
+
+    /** Copies the parts from a finished chassis. Called by {@link Assembly}. */
+    void fromChassis(Parts c) {
+        worktop = c.worktop;
+        panels = c.panels;
+        board = c.board;
+        drive = c.drive;
+        upgrades.clear();
+        upgrades.addAll(c.upgrades);
+        applyParts();
+        outputs = defaultOutputs(getBlockState());
+        invalidateCapabilities();
+        sync();
+    }
+
+    /** The parts that go back on the chassis on disassembly, all but the worktop. */
+    Parts toParts() {
+        final Parts c = new Parts();
+        c.core = Assembly.coreItem(core());
+        c.board = board != null ? board : CoreParts.CONTROL_BOARD.id();
+        c.drive = drive;
+        c.panels = panels();
+        c.upgrades.addAll(upgrades);
+        return c;
+    }
+
+    // ---- voltage
+
+    /** The machine's voltage: an energy power part's, else the core's, else the drive's, else {@link Voltage#defaultRating}. */
+    public Voltage voltage() {
+        if (!hasEnergy()) return Voltage.NONE;
+        final PowerPart p = powerPart();
+        if (p != null && p.voltage() != Voltage.NONE && p.drive() != null && p.drive().usesEnergy()) return p.voltage();
+        final MachineCore c = core();
+        if (c != null && c.voltage() != Voltage.NONE) return c.voltage();
+        final Voltage d = drive().voltageRating();
+        return d != Voltage.NONE ? d : Voltage.defaultRating;
+    }
+
+    /** Voltage tier this side takes, or -1 if unrated. */
+    public int voltageRating(Direction side) {
+        return energyIn(side) ? voltage().tier() : -1;
+    }
+
+    /** Voltage tier this side sends at, or -1. */
+    public int voltageSent(Direction side) {
+        return energyOut(side) ? voltage().tier() : -1;
+    }
+
+    public Overvoltage overvoltage() {
+        final MachineCore c = core();
+        return c != null ? c.overvoltage() : Overvoltage.BLOW;
+    }
+
+    /** Energy in from a source at voltage tier sentTier (-1 = unknown), applying the core's overvoltage rule. Cables call this. */
+    public int receiveAtVoltage(Direction side, int sentTier, int amount, boolean simulate) {
+        if (!energyExposed(side) || !energyIn(side)) return 0;
+        final int rating = voltageRating(side);
+        if (rating >= 0 && sentTier > rating) {
+            switch (overvoltage()) {
+                case CLAMP -> amount = Math.min(amount, voltage().rate());
+                case BLOW -> {
+                    if (!simulate && level instanceof ServerLevel s) blow(s);
+                    return 0;
+                }
+                default -> {
+                }
+            }
+        }
+        return energy.receive(amount, simulate);
+    }
+
+    /** Overvoltage: removes the machine and explodes. Contents are lost, as in Simple Machines. */
+    public void blow(ServerLevel level) {
+        clearContent();
+        Voltage.blow(level, worldPosition);
+    }
+
+    /** Pushes energy out of every {@link #energyOut} side, voltage checked against Core machines. */
+    public int pushEnergy(ServerLevel level) {
+        int total = 0;
+        for (Direction d : Direction.values()) {
+            if (energy.energy <= 0) break;
+            if (!energyOut(d)) continue;
+            final int offer = Math.min(energy.energy, energy.maxOut);
+            final int n;
+            if (level.getBlockEntity(worldPosition.relative(d)) instanceof MachineBlockEntity m) {
+                n = m.receiveAtVoltage(d.getOpposite(), voltageSent(d), offer, false);
+            } else {
+                n = EnergyBuffer.pusher.push(level, worldPosition.relative(d), d.getOpposite(), offer);
+            }
+            if (n > 0) {
+                energy.energy -= Math.min(n, energy.energy);
+                energy.changed();
+                total += n;
+            }
+        }
+        return total;
+    }
+
+    // ---- ownership
+
+    /** True if the block was built with {@link MachineBlock.Builder#owned()}. */
+    public boolean ownable() {
+        final MachineBlock mb = machineBlock();
+        return mb != null && mb.owned();
+    }
+
+    public Ownership ownership() {
+        return ownership;
+    }
+
+    /** Lets a non-owner act on a private machine, e.g. a fake player for a conduit. */
+    protected boolean actorAllowed(Player player) {
+        return false;
+    }
+
+    public boolean canOpen(Player player) {
+        return !ownable() || ownership.canOpen(player) || actorAllowed(player);
+    }
+
+    // ---- interaction
+
+    public boolean crank(Player player) {
+        return drive().crank(this, player);
+    }
+
+    public boolean outputs(Direction side) {
+        return (outputs & (1 << side.ordinal())) != 0;
+    }
+
+    public int outputs() {
+        return outputs;
+    }
+
+    public void setOutputs(int mask) {
+        outputs = mask & 63;
+        sync();
+    }
+
+    public void toggleOutput(Direction side) {
+        outputs ^= 1 << side.ordinal();
+        sync();
+    }
+
+    /** Drops the cached energy and item handles so pipes and cables look again. Call after an energy side change. */
+    public void invalidateCapabilities() {
+        java.util.Arrays.fill(energyHandles, null);
+        if (level != null && !level.isClientSide()) Transfer.invalidator.invalidate(level, worldPosition);
+        //? if forge {
+        /*forgeCaps.invalidate();
+        *///?}
+    }
+
+    /** 0 when empty, else 1 + 14 * energy / capacity. */
+    public int comparatorSignal() {
+        if (energy.energy <= 0 || energy.capacity <= 0) return 0;
+        return 1 + (int) (14L * energy.energy / energy.capacity);
+    }
+
+    public void tick(ServerLevel level) {
+        final int cs = (exposed() ? 1 : 0) | (hasEnergy() ? 2 : 0);
+        if (capState >= 0 && cs != capState) invalidateCapabilities();
+        capState = cs;
+        boost += halfSteps;
+        final int runs = 1 + boost / 2;
+        boost %= 2;
+        boolean worked = false;
+        for (int i = 0; i < runs; i++) {
+            if (!work(level)) break;
+            worked = true;
+        }
+        setLit(level, worked);
+        if (energy.maxOut > 0 && energy.energy > 0) pushEnergy(level);
+        if (outputs != 0 && Math.floorMod(level.getGameTime() + worldPosition.hashCode(), PUSH_INTERVAL) == 0) pushOutputs(level);
+    }
+
+    protected void pushOutputs(ServerLevel level) {
+        for (Direction d : Direction.values()) if (outputs(d)) Transfer.push(level, worldPosition, d, PUSH_COUNT, s -> true);
+    }
+
+    protected void setLit(ServerLevel level, boolean lit) {
+        final BlockState s = getBlockState();
+        if (s.hasProperty(MachineBlock.LIT) && s.getValue(MachineBlock.LIT) != lit) {
+            level.setBlock(worldPosition, s.setValue(MachineBlock.LIT, lit), Block.UPDATE_ALL);
+            final MachineBlock mb = machineBlock();
+            if (mb != null && mb.height() > 1) mb.syncUpper(level, worldPosition, s.setValue(MachineBlock.LIT, lit));
+        }
+    }
+
+    /** True if stack fits entirely into slot. */
+    public boolean fits(int slot, ItemStack stack) {
+        final ItemStack cur = getItem(slot);
+        if (cur.isEmpty()) return true;
+        return same(cur, stack) && cur.getCount() + stack.getCount() <= Math.min(getMaxStackSize(), cur.getMaxStackSize());
+    }
+
+    protected static boolean same(ItemStack a, ItemStack b) {
+        //? if >=1.20.5 {
+        return ItemStack.isSameItemSameComponents(a, b);
+        //?} else {
+        /*return ItemStack.isSameItemSameTags(a, b);
+        *///?}
+    }
+
+    /** Adds stack to slot, assuming {@link #fits}. */
+    public void store(int slot, ItemStack stack) {
+        final ItemStack cur = getItem(slot);
+        if (cur.isEmpty()) items.set(slot, stack.copy());
+        else cur.grow(stack.getCount());
+        setChanged();
+    }
+
+    /** Puts stack into the output slots, merging first. Returns what did not fit. With simulate, slots are untouched. */
+    public ItemStack insertOutput(ItemStack stack, boolean simulate) {
+        final ItemStack left = insertInto(stack, simulate);
+        if (!simulate) setChanged();
+        return left;
+    }
+
+    private ItemStack insertInto(ItemStack stack, boolean simulate) {
+        ItemStack left = stack.copy();
+        for (int pass = 0; pass < 2 && !left.isEmpty(); pass++) {
+            for (int s : slots) {
+                if (left.isEmpty()) break;
+                if (!isOutput(s)) continue;
+                final ItemStack cur = items.get(s);
+                if (pass == 0 && (cur.isEmpty() || !same(cur, left))) continue;
+                if (pass == 1 && !cur.isEmpty()) continue;
+                final int max = Math.min(getMaxStackSize(), left.getMaxStackSize());
+                final int n = Math.min(left.getCount(), max - cur.getCount());
+                if (n <= 0) continue;
+                if (!simulate) {
+                    if (cur.isEmpty()) items.set(s, left.copyWithCount(n));
+                    else cur.grow(n);
+                }
+                left.shrink(n);
+            }
+        }
+        return left;
+    }
+
+    /** True if every stack fits into the output slots together. */
+    public boolean outputsFit(List<ItemStack> stacks) {
+        final NonNullList<ItemStack> saved = NonNullList.withSize(items.size(), ItemStack.EMPTY);
+        for (int i = 0; i < items.size(); i++) saved.set(i, items.get(i).copy());
+        boolean ok = true;
+        for (ItemStack st : stacks) {
+            if (st.isEmpty()) continue;
+            if (!insertInto(st, false).isEmpty()) {
+                ok = false;
+                break;
+            }
+        }
+        for (int i = 0; i < items.size(); i++) items.set(i, saved.get(i));
+        return ok;
+    }
+
+    public void dropContents() {
+        if (level != null) Containers.dropContents(level, worldPosition, this);
+        clearContent();
+    }
+
+    protected void sync() {
+        setChanged();
+        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    /**
+     * Screwdriver order: sneak disassembles; then the block's {@link MachineInteraction} screwdriver hooks; then the
+     * owner of an owned machine toggles private; then, if the machine has outputs, the clicked side's auto-output.
+     */
+    @Override
+    public ScrewdriverResult useScrewdriver(ScrewdriverContext ctx) {
+        if (ctx.level().isClientSide()) return ScrewdriverResult.SUCCESS;
+        final Player player = ctx.player();
+        if (player.isShiftKeyDown()) {
+            return Assembly.disassemble(ctx.level(), worldPosition, this) ? ScrewdriverResult.SUCCESS : ScrewdriverResult.PASS;
+        }
+        final MachineBlock mb = machineBlock();
+        if (mb != null) for (MachineInteraction i : mb.interactions()) if (i.screwdriver(this, ctx)) return ScrewdriverResult.SUCCESS;
+        if (ownable() && privateToggleOnScrewdriver() && ownership.toggle(player)) {
+            Players.overlay(player, Component.translatable(ownership.isPrivate() ? "message.workshopcore.machine.private" : "message.workshopcore.machine.public"));
+            Assembly.ratchet(ctx.level(), worldPosition);
+            return ScrewdriverResult.SUCCESS;
+        }
+        if (!hasOutputs()) return ScrewdriverResult.PASS;
+        final Direction side = ctx.face();
+        toggleOutput(side);
+        Players.overlay(player, Component.translatable(outputs(side) ? "message.workshopcore.machine.output_on" : "message.workshopcore.machine.output_off",
+                Component.translatable("direction.workshopcore." + side.getName())));
+        Assembly.ratchet(ctx.level(), worldPosition);
+        return ScrewdriverResult.SUCCESS;
+    }
+
+    /** Whether the owner's plain screwdriver click toggles private (D7). Override to false when a menu button does it. */
+    protected boolean privateToggleOnScrewdriver() {
+        return true;
+    }
+
+    @Override
+    public void setItem(int slot, ItemStack stack) {
+        final ItemStack old = getItem(slot);
+        final boolean changed = isInput(slot) && !same(old, stack);
+        super.setItem(slot, stack);
+        if (changed) onInputChanged(slot);
+    }
+
+    @Override
+    public ItemStack removeItem(int slot, int count) {
+        final ItemStack r = super.removeItem(slot, count);
+        if (!r.isEmpty() && isInput(slot)) onInputChanged(slot);
+        return r;
+    }
+
+    @Override
+    public boolean canPlaceItem(int slot, ItemStack stack) {
+        if (slot == fuelSlot()) return drive().acceptsFuel(this, stack) || Fuels.isFuel(level, stack);
+        return isInput(slot) && accepts(slot, stack);
+    }
+
+    @Override
+    public int[] getSlotsForFace(Direction side) {
+        return exposed() ? slots : NO_SLOTS;
+    }
+
+    @Override
+    public boolean canPlaceItemThroughFace(int slot, ItemStack stack, Direction side) {
+        return exposed() && canPlaceItem(slot, stack);
+    }
+
+    @Override
+    public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction side) {
+        return exposed() && isOutput(slot);
+    }
+
+    @Override
+    public int getContainerSize() {
+        return items.size();
+    }
+
+    @Override
+    protected NonNullList<ItemStack> getItems() {
+        return items;
+    }
+
+    @Override
+    protected void setItems(NonNullList<ItemStack> items) {
+        this.items = items;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return super.stillValid(player) && canOpen(player);
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput in) {
+        final String ns = bareNamespace();
+        items = NonNullList.withSize(slots.length, ItemStack.EMPTY);
+        ItemContainers.loadAllItems(in, items);
+        worktop = Layout.id(in.getStringOr("worktop", ""), ns);
+        panels = Layout.id(in.getStringOr("panels", ""), ns);
+        board = Layout.id(in.getStringOr("board", ""), ns);
+        drive = Layout.id(in.getStringOr("drive", ""), ns);
+        upgrades.clear();
+        upgrades.addAll(Layout.ids(in.getStringOr("upgrades", ""), ns));
+        driveCache = null;
+        applyParts();
+        energy.load(in, "energy");
+        progress = in.getIntOr("progress", 0);
+        total = in.getIntOr("total", 0);
+        driveTicks = in.getIntOr("drive_ticks", 0);
+        driveTotal = in.getIntOr("drive_total", 0);
+        outputs = in.getIntOr("outputs", 0);
+        ownership.load(in);
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput out) {
+        out.putInt(Layout.KEY, Layout.CURRENT);
+        ItemContainers.saveAllItems(out, items);
+        energy.save(out, "energy");
+        out.putInt("progress", progress);
+        out.putInt("total", total);
+        out.putString("worktop", Layout.str(worktop));
+        out.putString("panels", Layout.str(panels));
+        out.putString("upgrades", Layout.join(upgrades));
+        out.putString("drive", Layout.str(drive));
+        out.putString("board", Layout.str(board));
+        out.putInt("drive_ticks", driveTicks);
+        out.putInt("drive_total", driveTotal);
+        out.putInt("outputs", outputs);
+        ownership.save(out);
+    }
+
+    @Override
+    protected void collectImplicitComponents(DataComponentMap.Builder b) {
+        super.collectImplicitComponents(b);
+        final MachineComponents c = machineComponents();
+        if (c.energy() != null && energy.energy > 0) b.set(c.energy(), energy.energy);
+        if (c.worktop() != null && worktop != null) b.set(c.worktop(), worktop.toString());
+        if (c.upgrades() != null && !upgrades.isEmpty()) b.set(c.upgrades(), Layout.join(upgrades));
+        if (c.drive() != null && drive != null) b.set(c.drive(), drive.toString());
+        if (c.board() != null && board != null) b.set(c.board(), board.toString());
+    }
+
+    @Override
+    protected void applyImplicitComponents(DataComponentGetter in) {
+        super.applyImplicitComponents(in);
+        final MachineComponents c = machineComponents();
+        final String ns = bareNamespace();
+        if (c.worktop() != null && in.get(c.worktop()) != null) worktop = Layout.id(in.get(c.worktop()), ns);
+        if (c.upgrades() != null && in.get(c.upgrades()) != null) {
+            upgrades.clear();
+            upgrades.addAll(Layout.ids(in.get(c.upgrades()), ns));
+        }
+        if (c.drive() != null && in.get(c.drive()) != null) drive = Layout.id(in.get(c.drive()), ns);
+        if (c.board() != null && in.get(c.board()) != null) board = Layout.id(in.get(c.board()), ns);
+        applyParts();
+        if (c.energy() != null) {
+            final Integer e = in.get(c.energy());
+            if (e != null) energy.energy = Math.min(energy.capacity, Math.max(0, e));
+        }
+    }
+
+    @Override
+    public void removeComponentsFromTag(ValueOutput out) {
+        super.removeComponentsFromTag(out);
+        final MachineComponents c = machineComponents();
+        if (c.energy() != null) out.discard("energy");
+        if (c.worktop() != null) out.discard("worktop");
+        if (c.upgrades() != null) out.discard("upgrades");
+        if (c.drive() != null) out.discard("drive");
+        if (c.board() != null) out.discard("board");
+    }
+
+    /** 1.20.1 item and block entity NBT key for the machine components. */
+    public String componentStorageKey() {
+        return machineComponents().storageKey();
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveCustomOnly(registries);
+    }
+
+    //? if forge {
+    /*private final com.workshopcraft.workshopcore.forge.ForgeMachines.Caps forgeCaps = new com.workshopcraft.workshopcore.forge.ForgeMachines.Caps(this);
+
+    @Override
+    public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(net.minecraftforge.common.capabilities.Capability<T> cap, Direction side) {
+        final net.minecraftforge.common.util.LazyOptional<T> r = forgeCaps.get(cap, side);
+        return r != null ? r : super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        forgeCaps.invalidate();
+    }
+    *///?}
+}

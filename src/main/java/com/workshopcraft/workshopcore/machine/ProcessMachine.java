@@ -1,0 +1,117 @@
+package com.workshopcraft.workshopcore.machine;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Containers;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * Recipe machine on {@link MachineBlockEntity}. R is whatever the mod matches with: a RecipeHolder of its own
+ * RecipeType, a plain recipe record, anything. Core assumes no recipe shape: the mod supplies the match, the time,
+ * the results (byproducts allowed) and how inputs are used. The found recipe is cached until an input slot changes;
+ * progress resets when the recipe changes. Job time is round(time / tier speed); each step costs the same.
+ */
+public abstract class ProcessMachine<R> extends MachineBlockEntity {
+    private R recipe;
+    private boolean dirty = true;
+    private boolean known;
+
+    protected ProcessMachine(BlockEntityType<?> type, BlockPos pos, BlockState state, int size, int energyCapacity, int maxEnergyIn) {
+        super(type, pos, state, size, energyCapacity, maxEnergyIn);
+    }
+
+    protected ProcessMachine(BlockEntityType<?> type, BlockPos pos, BlockState state, int size, int energyCapacity, int maxEnergyIn, int maxEnergyOut) {
+        super(type, pos, state, size, energyCapacity, maxEnergyIn, maxEnergyOut);
+    }
+
+    /** The recipe the inputs make right now, or null. */
+    protected abstract R findRecipe(ServerLevel level);
+
+    /** Base job time in ticks at tier speed 1. */
+    protected abstract int recipeTime(R recipe);
+
+    /** Stacks that must fit in the outputs before the job can finish (no random extras). */
+    protected abstract List<ItemStack> outputs(R recipe);
+
+    /** Takes the inputs for one job. */
+    protected abstract void consume(R recipe);
+
+    /** What one job makes. Defaults to {@link #outputs}; add random byproducts here. What does not fit drops in the world. */
+    protected List<ItemStack> results(R recipe, ServerLevel level) {
+        final List<ItemStack> out = new ArrayList<>();
+        for (ItemStack s : outputs(recipe)) out.add(s.copy());
+        return out;
+    }
+
+    /** True if the cached recipe still matches. Default searches again; override with a cheap check. */
+    protected boolean matches(R recipe, ServerLevel level) {
+        final R now = findRecipe(level);
+        return now != null && now.equals(recipe);
+    }
+
+    /** FE per step for this recipe. */
+    protected int stepCost(R recipe) {
+        return energyPerStep();
+    }
+
+    /** The cached recipe, refreshed after an input change. */
+    public R recipe(ServerLevel level) {
+        if (dirty) {
+            dirty = false;
+            final R found = findRecipe(level);
+            if (known && (found == null || !found.equals(recipe))) {
+                if (progress != 0) {
+                    progress = 0;
+                    setChanged();
+                }
+            }
+            recipe = found;
+            known = true;
+        }
+        return recipe;
+    }
+
+    /** Forces a new search next step. */
+    public void invalidateRecipe() {
+        dirty = true;
+    }
+
+    @Override
+    protected void onInputChanged(int slot) {
+        dirty = true;
+    }
+
+    @Override
+    protected boolean work(ServerLevel level) {
+        final R r = recipe(level);
+        if (r == null || !outputsFit(outputs(r))) {
+            if (r == null && progress != 0) {
+                progress = 0;
+                setChanged();
+            }
+            return false;
+        }
+        total = Math.max(1, (int) Math.round(recipeTime(r) / Math.max(0.01, tier().speed())));
+        if (!tryStep(stepCost(r))) return false;
+        if (++progress >= total) {
+            progress = 0;
+            if (!matches(r, level)) {
+                dirty = true;
+                setChanged();
+                return true;
+            }
+            consume(r);
+            for (ItemStack s : results(r, level)) {
+                final ItemStack left = insertOutput(s, false);
+                if (!left.isEmpty()) Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1, worldPosition.getZ() + 0.5, left);
+            }
+            dirty = true;
+        }
+        setChanged();
+        return true;
+    }
+}

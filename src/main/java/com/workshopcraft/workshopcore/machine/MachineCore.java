@@ -18,6 +18,9 @@ public final class MachineCore {
     private final Predicate<MachineUpgrade> accepts;
     private final Predicate<PowerPart> acceptsPower;
     private final UpgradeRule refusal;
+    private final Voltage voltage;
+    private final Overvoltage overvoltage;
+    private final MachineExtras extras;
 
     private MachineCore(Builder b) {
         this.id = b.id;
@@ -27,6 +30,9 @@ public final class MachineCore {
         this.accepts = b.accepts;
         this.acceptsPower = b.acceptsPower;
         this.refusal = b.refusal;
+        this.voltage = b.voltage;
+        this.overvoltage = b.overvoltage;
+        this.extras = b.extras;
     }
 
     public static Builder builder(Identifier id, Supplier<? extends Block> machine) {
@@ -68,6 +74,20 @@ public final class MachineCore {
         return refusal == null ? null : refusal.refuse(this, fitted, candidate);
     }
 
+    /** Rated voltage for energy drives, or NONE (see {@link Voltage#defaultRating}). */
+    public Voltage voltage() {
+        return voltage;
+    }
+
+    public Overvoltage overvoltage() {
+        return overvoltage;
+    }
+
+    /** Extra data moved between chassis and machine, or null. */
+    public MachineExtras extras() {
+        return extras;
+    }
+
     @FunctionalInterface
     public interface UpgradeRule {
         String refuse(MachineCore core, List<MachineUpgrade> fitted, MachineUpgrade candidate);
@@ -81,6 +101,9 @@ public final class MachineCore {
         private Predicate<MachineUpgrade> accepts = u -> true;
         private Predicate<PowerPart> acceptsPower = p -> true;
         private UpgradeRule refusal;
+        private Voltage voltage = Voltage.NONE;
+        private Overvoltage overvoltage = Overvoltage.BLOW;
+        private MachineExtras extras;
 
         private Builder(Identifier id, Supplier<? extends Block> machine) {
             this.id = id;
@@ -111,6 +134,23 @@ public final class MachineCore {
         /** Extra upgrade rules returning your own translation keys, e.g. Simple Machines' module rules. */
         public Builder upgradeRule(UpgradeRule rule) {
             this.refusal = rule;
+            return this;
+        }
+
+        /** Voltage the machine is rated for when an energy drive powers it. */
+        public Builder voltage(Voltage voltage) {
+            this.voltage = voltage;
+            return this;
+        }
+
+        /** What happens above the rated voltage. Default BLOW, Simple Machines' rule. */
+        public Builder overvoltage(Overvoltage overvoltage) {
+            this.overvoltage = overvoltage;
+            return this;
+        }
+
+        public Builder extras(MachineExtras extras) {
+            this.extras = extras;
             return this;
         }
 

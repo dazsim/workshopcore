@@ -2,20 +2,31 @@ package com.workshopcraft.workshopcore.machine;
 
 import com.mojang.serialization.MapCodec;
 import com.workshopcraft.workshopcore.compat.CompatEntityBlock;
+import com.workshopcraft.workshopcore.compat.Interactions;
+import com.workshopcraft.workshopcore.compat.Players;
 import com.workshopcraft.workshopcore.machine.internal.NameProperty;
+import com.workshopcraft.workshopcore.screwdriver.ScrewdriverContext;
+import com.workshopcraft.workshopcore.screwdriver.ScrewdriverResult;
+import com.workshopcraft.workshopcore.screwdriver.ScrewdriverTarget;
+import com.workshopcraft.workshopcore.screwdriver.Screwdrivers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -24,26 +35,40 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
+//? if >=26.1 {
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
+//?} else {
+/*import net.minecraft.world.level.LevelAccessor;
+*///?}
 
 /**
- * Block for a finished machine backed by a {@link WorkBlockEntity}. Block state: facing, lit, and when the builder
- * lists them, tier and panel, plus any extra properties. Empty hand cranks a crank drive; sneaking with an empty
- * hand, or any other drive, opens the menu. Mined with the right tool it drops itself through its loot table,
- * keeping its parts (see the README loot template); contents spill.
+ * Block for a finished machine backed by a {@link MachineBlockEntity}. Block state: facing, lit, and when the builder
+ * lists them, tier, panel and half (height 2), plus any extra properties. Empty hand cranks a crank drive (a fully
+ * wound crank says so) and otherwise opens the menu; sneaking runs the machine's sneak action, then opens the menu.
+ * Mined with the right tool it drops itself through its loot table (see {@link MachineLoot}); contents spill.
  */
-public class MachineBlock extends CompatEntityBlock {
+public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget {
     public static final net.minecraft.world.level.block.state.properties.BooleanProperty LIT = BlockStateProperties.LIT;
+    public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
     private static final ThreadLocal<Builder> PENDING = new ThreadLocal<>();
 
-    private final Supplier<? extends BlockEntityType<? extends WorkBlockEntity>> type;
+    private final Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> type;
     private final List<ChassisTier> tiers;
     private final NameProperty tierProperty;
     private final NameProperty panelProperty;
     private final String onlyPanel;
     private final boolean allowNoPanel;
     private final Identifier defaultWorktop;
+    private final int height;
+    private final boolean owned;
+    private final boolean menuFirst;
+    private final List<MachineInteraction> interactions;
 
     protected MachineBlock(Builder b, Properties properties) {
         super(pending(b, properties));
@@ -55,9 +80,14 @@ public class MachineBlock extends CompatEntityBlock {
         this.onlyPanel = b.onlyPanel;
         this.allowNoPanel = b.allowNoPanel;
         this.defaultWorktop = b.defaultWorktop;
+        this.height = b.height;
+        this.owned = b.owned;
+        this.menuFirst = b.menuFirst;
+        this.interactions = List.copyOf(b.interactions);
         BlockState s = stateDefinition.any().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH).setValue(LIT, false);
         if (tierProperty != null) s = s.setValue(tierProperty, tierProperty.getPossibleValues().get(0));
         if (panelProperty != null) s = s.setValue(panelProperty, panelProperty.getPossibleValues().get(0));
+        if (height > 1) s = s.setValue(HALF, DoubleBlockHalf.LOWER);
         registerDefaultState(s);
     }
 
@@ -67,16 +97,29 @@ public class MachineBlock extends CompatEntityBlock {
         return light > 0 ? properties.lightLevel(s -> s.getValue(BlockStateProperties.LIT) ? light : 0) : properties;
     }
 
-    public static Builder builder(Supplier<? extends BlockEntityType<? extends WorkBlockEntity>> type) {
+    public static Builder builder(Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> type) {
         return new Builder(type);
     }
 
-    public NameProperty tierProperty() {
+    /** The "tier" property, or null when the machine has one tier or none. */
+    public Property<String> tierProperty() {
         return tierProperty;
     }
 
-    public NameProperty panelProperty() {
+    /** The "panel" property, or null when the machine has one finish or none. */
+    public Property<String> panelProperty() {
         return panelProperty;
+    }
+
+    public List<ChassisTier> tiers() {
+        return tiers;
+    }
+
+    /** True if the machine lists this tier, or lists no tiers. */
+    public boolean hasTier(String name) {
+        if (tiers.isEmpty()) return true;
+        for (ChassisTier t : tiers) if (t.name().equals(name)) return true;
+        return false;
     }
 
     /** True if this machine can be finished without panels (panel "none"). */
@@ -87,6 +130,27 @@ public class MachineBlock extends CompatEntityBlock {
     /** Worktop id used when a machine has none saved, or null. */
     public Identifier defaultWorktop() {
         return defaultWorktop;
+    }
+
+    /** 1, or 2 for a machine with a dummy upper half. */
+    public int height() {
+        return height;
+    }
+
+    public boolean owned() {
+        return owned;
+    }
+
+    public List<MachineInteraction> interactions() {
+        return interactions;
+    }
+
+    /** Properties a loot table should copy to the item ("tier", "panel" when present), for {@link MachineLoot}. */
+    public List<String> lootProperties() {
+        final List<String> out = new ArrayList<>();
+        if (tierProperty != null) out.add("tier");
+        if (panelProperty != null) out.add("panel");
+        return out;
     }
 
     /** The tier for a state, from the tier property, else the first listed tier, else {@link ChassisTier#BASIC}. */
@@ -108,6 +172,32 @@ public class MachineBlock extends CompatEntityBlock {
         return panelProperty != null && state.hasProperty(panelProperty) ? state.getValue(panelProperty) : onlyPanel;
     }
 
+    public boolean isUpper(BlockState state) {
+        return height > 1 && state.hasProperty(HALF) && state.getValue(HALF) == DoubleBlockHalf.UPPER;
+    }
+
+    /** The position of the block entity half. */
+    public BlockPos base(BlockState state, BlockPos pos) {
+        return isUpper(state) ? pos.below() : pos;
+    }
+
+    /** Puts the upper half above a placed lower half. */
+    public void placeUpper(Level level, BlockPos pos, BlockState lower) {
+        if (height > 1) level.setBlock(pos.above(), lower.setValue(HALF, DoubleBlockHalf.UPPER), Block.UPDATE_ALL);
+    }
+
+    /** Copies the lower half's state (facing, lit, tier, panel) to the upper half. */
+    public void syncUpper(Level level, BlockPos pos, BlockState lower) {
+        final BlockState up = level.getBlockState(pos.above());
+        if (height > 1 && up.is(this)) level.setBlock(pos.above(), lower.setValue(HALF, DoubleBlockHalf.UPPER), Block.UPDATE_CLIENTS);
+    }
+
+    /** Removes the upper half quietly, before the lower half is replaced. */
+    public void removeUpper(Level level, BlockPos pos) {
+        final BlockState up = level.getBlockState(pos.above());
+        if (height > 1 && up.is(this) && isUpper(up)) level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+    }
+
     //? if <26.3 {
     @Override
     protected MapCodec<? extends BaseEntityBlock> codec() {
@@ -122,12 +212,46 @@ public class MachineBlock extends CompatEntityBlock {
         if (b == null) throw new IllegalStateException("Create machine blocks with MachineBlock.builder(...)");
         if (b.tierProperty != null) builder.add(b.tierProperty);
         if (b.panelProperty != null) builder.add(b.panelProperty);
+        if (b.height > 1) builder.add(HALF);
         for (Property<?> p : b.extra) builder.add(p);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
+        if (height > 1 && !ctx.getLevel().getBlockState(ctx.getClickedPos().above()).canBeReplaced(ctx)) return null;
         return defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, ctx.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (level.isClientSide()) return;
+        placeUpper(level, pos, state);
+        if (level.getBlockEntity(pos) instanceof MachineBlockEntity m) {
+            if (owned && placer instanceof Player p) m.ownership().setOwner(p.getUUID());
+            m.setOutputs(m.defaultOutputs(state));
+        }
+    }
+
+    //? if >=26.1 {
+    @Override
+    public BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction dir, BlockPos neighborPos, BlockState neighbor, RandomSource random) {
+        if (halfGone(state, dir, neighbor)) return Blocks.AIR.defaultBlockState();
+        return super.updateShape(state, level, ticks, pos, dir, neighborPos, neighbor, random);
+    }
+    //?} else {
+    /*@Override
+    public BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+        if (halfGone(state, dir, neighbor)) return Blocks.AIR.defaultBlockState();
+        return super.updateShape(state, dir, neighbor, level, pos, neighborPos);
+    }
+    *///?}
+
+    private boolean halfGone(BlockState state, Direction dir, BlockState neighbor) {
+        if (height < 2 || dir.getAxis() != Direction.Axis.Y || !state.hasProperty(HALF)) return false;
+        final boolean upper = state.getValue(HALF) == DoubleBlockHalf.UPPER;
+        if ((dir == Direction.DOWN) != upper) return false;
+        return !neighbor.is(this) || neighbor.getValue(HALF) == state.getValue(HALF);
     }
 
     @Override
@@ -148,25 +272,25 @@ public class MachineBlock extends CompatEntityBlock {
     //? if >=26.1 {
     @Override
     public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction side) {
-        return level.getBlockEntity(pos) instanceof WorkBlockEntity m ? m.comparatorSignal() : 0;
+        return level.getBlockEntity(base(state, pos)) instanceof MachineBlockEntity m ? m.comparatorSignal() : 0;
     }
     //?} else {
     /*@Override
     public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof WorkBlockEntity m ? m.comparatorSignal() : 0;
+        return level.getBlockEntity(base(state, pos)) instanceof MachineBlockEntity m ? m.comparatorSignal() : 0;
     }
     *///?}
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return type.get().create(pos, state);
+        return isUpper(state) ? null : type.get().create(pos, state);
     }
 
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> t) {
-        if (level.isClientSide()) return null;
+        if (level.isClientSide() || isUpper(state)) return null;
         return (l, p, s, be) -> {
-            if (be instanceof WorkBlockEntity m) m.tick((ServerLevel) l);
+            if (be instanceof MachineBlockEntity m) m.tick((ServerLevel) l);
         };
     }
 
@@ -178,18 +302,59 @@ public class MachineBlock extends CompatEntityBlock {
     *///?}
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!(level.getBlockEntity(pos) instanceof WorkBlockEntity m)) return InteractionResult.PASS;
+    public ScrewdriverResult useScrewdriver(ScrewdriverContext ctx) {
+        if (ctx.level().getBlockEntity(base(ctx.state(), ctx.pos())) instanceof MachineBlockEntity m) return m.useScrewdriver(ctx);
+        return ScrewdriverResult.PASS;
+    }
+
+    //? if >=1.20.5 && <1.21.2 {
+    /*@Override
+    protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        return Interactions.item(useItem(stack, state, level, pos, player, hand));
+    }
+    *///?} else {
+    @Override
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        return useItem(stack, state, level, pos, player, hand);
+    }
+    //?}
+
+    private InteractionResult useItem(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand) {
+        if (interactions.isEmpty() || Screwdrivers.isScrewdriver(stack)) return Interactions.TRY_WITH_EMPTY_HAND;
+        if (!(level.getBlockEntity(base(state, pos)) instanceof MachineBlockEntity m)) return Interactions.TRY_WITH_EMPTY_HAND;
         if (level.isClientSide()) return InteractionResult.SUCCESS;
-        if (!player.isShiftKeyDown() && m.crank(player)) return InteractionResult.SUCCESS;
-        player.openMenu(m);
+        for (MachineInteraction i : interactions) if (i.useItem(m, player, hand, stack)) return InteractionResult.SUCCESS;
+        return Interactions.TRY_WITH_EMPTY_HAND;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (!(level.getBlockEntity(base(state, pos)) instanceof MachineBlockEntity m)) return InteractionResult.PASS;
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
+        if (player.isShiftKeyDown()) {
+            if (!menuFirst || !m.canOpen(player)) for (MachineInteraction i : interactions) if (i.sneakEmptyHand(m, player)) return InteractionResult.SUCCESS;
+        } else if (m.drive().handlesEmptyHand()) {
+            if (!m.crank(player)) Players.overlay(player, Component.translatable("message.workshopcore.machine.wound"));
+            return InteractionResult.SUCCESS;
+        }
+        openMenu(m, player);
         return InteractionResult.SUCCESS;
     }
 
+    /** Opens the machine's menu unless it is private to someone else. */
+    public static void openMenu(MachineBlockEntity m, Player player) {
+        if (!m.canOpen(player)) {
+            Players.overlay(player, Component.translatable("message.workshopcore.machine.locked"));
+            return;
+        }
+        player.openMenu(m);
+    }
+
     public static final class Builder {
-        private final Supplier<? extends BlockEntityType<? extends WorkBlockEntity>> type;
+        private final Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> type;
         private final List<ChassisTier> tiers = new ArrayList<>();
         private final List<Property<?>> extra = new ArrayList<>();
+        private final List<MachineInteraction> interactions = new ArrayList<>();
         private NameProperty tierProperty;
         private NameProperty panelProperty;
         private String onlyPanel = Finishes.NONE;
@@ -197,8 +362,11 @@ public class MachineBlock extends CompatEntityBlock {
         private boolean allowNoPanel;
         private Identifier defaultWorktop;
         private int light = 13;
+        private int height = 1;
+        private boolean owned;
+        private boolean menuFirst;
 
-        private Builder(Supplier<? extends BlockEntityType<? extends WorkBlockEntity>> type) {
+        private Builder(Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> type) {
             this.type = type;
         }
 
@@ -242,6 +410,31 @@ public class MachineBlock extends CompatEntityBlock {
         /** Extra block state properties, e.g. a battery gauge. The first value is the default. */
         public Builder extraProperties(Property<?>... properties) {
             extra.addAll(List.of(properties));
+            return this;
+        }
+
+        /** 2 adds a dummy upper half ("half" property): one drop, needs the space above to finish or place. */
+        public Builder height(int blocks) {
+            if (blocks < 1 || blocks > 2) throw new IllegalArgumentException("height must be 1 or 2");
+            this.height = blocks;
+            return this;
+        }
+
+        /** Records the placer or builder as owner; the owner's screwdriver click toggles private. */
+        public Builder owned() {
+            this.owned = true;
+            return this;
+        }
+
+        /** Sneak + empty hand opens the menu before the machine's own sneak actions. */
+        public Builder menuFirst() {
+            this.menuFirst = true;
+            return this;
+        }
+
+        /** Adds a click handler; handlers run in the order added, before Core's defaults. */
+        public Builder interaction(MachineInteraction interaction) {
+            interactions.add(interaction);
             return this;
         }
 

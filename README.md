@@ -482,7 +482,7 @@ Package `com.workshopcraft.workshopcore.machine`. Workshop Core 1.0 adopts Simpl
 
 #### Feature requests
 
-Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`).
+Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`). On Fabric 1.21.1 and 1.20.1 the alias items get their models from a built-in resource pack (`workshopcore:sm_aliases`, always on), which Core adds only when it registers aliases.
 
 Declare them in metadata (preferred). Fabric, `fabric.mod.json`:
 
@@ -505,36 +505,89 @@ Or in code: `CoreFeatures.require(MOD_ID, CoreFeatures.GEARBOX, CoreFeatures.MAC
 
 Every machine needs a power part. `PowerPart.builder(id).drive(Drive).voltage(Voltage.LV|MV|HV|NONE).intake(fePerTick).capacityFloor(fe).build()`, registered with `PowerParts.register(part)` and tagged `#workshopcore:power_parts`. Core's parts (`PowerParts`): `COUPLING_LV/MV/HV` (energy, intake 1000/8000/64000 FE), `GEARBOX` (crank, LV) and `ENGINE` (furnace fuel, LV). Item ids `workshopcore:power_coupling_lv`, `_mv`, `_hv`, `workshopcore:gearbox`, `workshopcore:engine` are permanent.
 
-Tags: `#workshopcore:power_parts` (every power part) and `#workshopcore:drives/fuel` (`PowerParts.FUEL_DRIVES`, fuel-burning power parts). Core puts its engine in `drives/fuel` (present only when the `engine` feature is on); Simple Machines adds its furnace assembly and More Foods its firebox. A tagged item still needs `PowerParts.register` with `Drives.FUEL` to work as a power part. There are no crank or energy drive tags; use `#workshopcore:power_parts` and the part's `drive()`.
+Tags: `#workshopcore:power_parts` (every power part) and `#workshopcore:drives/fuel` (`PowerParts.FUEL_DRIVES`, fuel-burning power parts). Core puts its engine in `drives/fuel` (present only when the `engine` feature is on); Simple Machines adds its furnace assembly and More Foods its firebox. Any item in `drives/fuel` fits at the power stage as an LV `Drives.FUEL` part, with no `PowerParts.register` needed; a registered part wins over the tag. There are no crank or energy drive tags; use `#workshopcore:power_parts` and the part's `drive()`.
 
 #### Assembly
 
-`ChassisBlock.STEP` follows `ChassisStage`: 0 frame, 1 core fitted, 2 core screwed, 3 board fitted, 4 board screwed, 5 power fitted, 6 power screwed (upgrades go in here, one loose at a time), 7 panels fitted, 8 panels screwed, 9 worktop fitted. Screwing the worktop swaps the chassis for the core's machine. With `allowNoPanel`, a worktop may go on at step 6. A core must be listed in the chassis `cores(...)`, and panels must be a finish listed by both the chassis and the machine, or the part is refused and stays in hand. The chassis and machine remember the exact core, board, power, upgrade, panels and worktop items fitted (saved keys add `panels`), and unscrewing or disassembly gives back those items. Sneaking with a screwdriver removes the outermost part; on a finished machine it goes back to step 8 (or 6 with no panels).
+`ChassisBlock.STEP` follows `ChassisStage`: 0 frame, 1 core fitted, 2 core screwed, 3 board fitted, 4 board screwed, 5 power fitted, 6 power screwed (upgrades go in here, one loose at a time), 7 panels fitted, 8 panels screwed, 9 worktop fitted. Screwing the worktop swaps the chassis for the core's machine. With `allowNoPanel`, a worktop may go on at step 6. A chassis built with `cores(...)` takes only the listed cores. Without it, a core fits only if its machine block comes from the same mod as the chassis and, when the machine lists tiers, one of them is the chassis tier (so a Simple Machines core is refused on a More Foods chassis). Panels must be a finish listed by both the chassis and the machine, or the part is refused and stays in hand. The chassis and machine remember the exact core, board, power, upgrade, panels and worktop items fitted (saved keys add `panels`), and unscrewing or disassembly gives back those items. Sneaking with a screwdriver removes the outermost part; on a finished machine it goes back to step 8 (or 6 with no panels).
 
 - `ChassisBlock.builder(ChassisTier, Supplier<BlockEntityType<? extends ChassisBlockEntity>>).cores(names...).finishes(names...).build(props)`, or `.build(factory, props)` for subclasses. States: `step`, `facing`, optional `core` and `panel`.
 - `ChassisTier(String name, double speed, double storage)`, `ChassisTier.BASIC`.
-- `MachineCore.builder(id, Supplier<Block> machine)`: `.upgradeSlots(n)`, `.defaultDrive(Drive)`, `.accepts(Predicate<MachineUpgrade>)`, `.acceptsPower(Predicate<PowerPart>)`, `.upgradeRule(UpgradeRule)`.
-- `MachineUpgrade.builder(id)`: `.speed(percent)`, `.storage(percent)`, `.drive(Drive)`, `.unique()`.
+- `MachineCore.builder(id, Supplier<Block> machine)`: `.upgradeSlots(n)`, `.defaultDrive(Drive)`, `.accepts(Predicate<MachineUpgrade>)`, `.acceptsPower(Predicate<PowerPart>)`, `.upgradeRule(UpgradeRule)`, `.voltage(Voltage)`, `.overvoltage(Overvoltage)`, `.extras(MachineExtras)`.
+- `MachineUpgrade.builder(id)`: `.extraHalfSteps(n)`, `.storageAdd(x)`, `.intakeAdd(x)`, `.capacityFloor(fe)`, `.drive(Drive)`, `.unique()`. Duplicates are allowed unless `unique()`; drive upgrades are always unique.
+- `ChassisBlock`: `coreProperty()` and `panelProperty()` return `Property<String>` (or null), `coreValues()`, `panelValues()`, `acceptsCore(MachineCore)`, `forMachine(block, tier)`.
+- `ChassisBlockEntity.extraData()`: a free compound saved as `extra`, for `MachineExtras`.
 - `Assembly.registerCore(Identifier item, MachineCore)`, `registerUpgrade(Identifier item, MachineUpgrade)`, `core`, `coreFor(Block)`, `coreItem`, `upgrade`, `isPart`, `fit`, `screw`, `unscrew`, `disassemble`, `parts(state, be)`, `ratchet`. Tags `CONTROL_BOARDS`, `#workshopcore:machine_panels`, `WORKTOPS` (`#c:worktops`).
 - `Finishes`: `WOODS`, `COLOURS`, `METALS`, `STANDARD` (31, Simple Machines order), `register(finish, panelsItem)`, `of(stack)`, `panels(finish)`, `standardWithNone()`.
 
 #### Machine blocks
 
-`MachineBlock.builder(beType).tiers(ChassisTier...).finishes(...).allowNoPanel().defaultWorktop(id).light(n).extraProperties(...).build(props)` gives `FACING` and `LIT`, plus `tier` (two or more tiers) and `panel` (two or more panel values) states, the ticker, comparator output, crank on empty hand and the menu otherwise.
+`MachineBlock.builder(beType).tiers(ChassisTier...).finishes(...).allowNoPanel().defaultWorktop(id).light(n).extraProperties(...).height(2).owned().menuFirst().interaction(MachineInteraction).build(props)` gives `FACING` and `LIT`, plus `tier` (two or more tiers), `panel` (two or more panel values) and `half` (height 2) states, the ticker, comparator output, rotate and mirror. Getters: `tierProperty()`/`panelProperty()` (`Property<String>` or null), `tiers()`, `hasTier`, `tier(state)`, `panel(state)`, `height()`, `owned()`, `interactions()`, `lootProperties()`, `base(state, pos)`.
 
-`WorkBlockEntity(type, pos, state, slots, energyCapacity, maxEnergyIn)`: implement `isInput`, `isOutput`, `workTime`, `finishWork`, `getDefaultName`, `createMenu`. Parts: `core()`, `tier()`, `panel()`, `worktop()`, `board()`, `powerPart()`, `upgrades()`, `drive()`, `speed()`, `storage()`. The drive is the power part's, then a drive upgrade's, then the core's `defaultDrive`, then `fallbackDrive()`. Saved keys: `wc_layout` (layout version, currently 1), `Items`, `energy`, `progress`, `total`, `worktop`, `panels`, `upgrades`, `drive`, `board`, `drive_ticks`, `drive_total`, `outputs`.
+Clicks, server side, in order:
+- Item in hand: each `MachineInteraction.useItem`, then the empty-hand path.
+- Empty hand: a drive with `handlesEmptyHand()` (the crank) cranks; a fully wound crank shows "Fully wound". Any other drive opens the menu.
+- Sneak, empty hand: each `sneakEmptyHand`, then the menu. `menuFirst()` opens the menu first.
+- Screwdriver: sneak disassembles; then each `MachineInteraction.screwdriver`; then, on an `owned()` machine, the owner toggles private; then, if the machine has output slots, the clicked side's auto-output.
 
-Machine items keep their parts through `machineComponents()`: `workshopcore:energy`, `worktop`, `upgrades`, `drive` and `board` (Core's `MachineComponents.CORE`; Simple Machines may pass its own). Loot table for a machine block, 26.x and 1.21.1:
+`height(2)` adds a dummy upper half. Placing or finishing needs the space above, otherwise the chassis says "needs the space above it". Breaking either half removes both; only the lower half has the block entity and drops (loot condition `half=lower`). Clicks, the screwdriver and the comparator on the upper half go to the lower one.
 
-```json
-{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"yourmod:grinder","functions":[
-  {"function":"minecraft:copy_components","source":"block_entity","include":["workshopcore:energy","workshopcore:worktop","workshopcore:upgrades","workshopcore:drive","workshopcore:board"]},
-  {"function":"minecraft:copy_state","block":"yourmod:grinder","properties":["tier","panel"]}]}]}]}
+#### Machine block entities
+
+`MachineBlockEntity(type, pos, state, slots, energyCapacity, maxEnergyIn[, maxEnergyOut])` replaces `WorkBlockEntity`. Implement `work(ServerLevel)`: one step, returning true if the machine worked (it sets `LIT`). Each tick runs `1 + (boost += extraHalfSteps) / 2` steps (boost keeps the remainder), stopping at the first false. Pay for a step with `tryStep(cost)`, which asks the drive. Hooks: `isInput`, `isOutput`, `accepts`, `onInputChanged`, `fuelSlot`, `energyPerStep` (default 10), `fallbackDrive`, `machineComponents`, `defaultOutputs(state)`, `exposed()`, `energyIn(side)`, `energyOut(side)`, `actorAllowed(player)`, `privateToggleOnScrewdriver()`.
+
+Parts and state: `core()`, `tier()`, `panel()`, `worktop()`, `panels()`, `board()`, `driveId()`, `powerPart()`, `upgrades()`, `upgradeList()`, `drive()`, `extraHalfSteps()`, `energy()`, `menuData()`, `ownership()`, `outputs()`, `setOutputs`, `toggleOutput`, `hasOutputs()`, `fits`, `store`, `insertOutput`, `outputsFit`, `invalidateCapabilities()`. Public fields `progress`, `total`, `driveTicks`, `driveTotal`.
+
+Sizes are worked out when parts change, not every tick:
+- capacity = max(floor, base capacity x tier storage x (1 + sum of `storageAdd`)), where floor is the largest `capacityFloor` of the power part and upgrades.
+- maxIn = base intake x tier storage x (1 + sum of `intakeAdd`), capped by the power part's `intake` when it has one. A machine with base intake 0 takes the part's intake, or the LV rate for an energy drive.
+- maxOut = base out x tier storage.
+- `ProcessMachine` job time = round(base time / tier speed); the cost per step stays the same.
+
+Saved keys (Simple Machines' layout): `wc_layout` (1), `Items`, `energy`, `progress`, `total`, `worktop`, `panels`, `upgrades`, `drive`, `board`, `drive_ticks`, `drive_total`, `outputs`, `owner`, `private` (only when set). Auto-output runs every 8 ticks, staggered by position, only while some side is on.
+
+`ProcessMachine<R>` is the recipe helper. R is whatever the mod matches with (a `RecipeHolder` of its own `RecipeType`, a record). Implement `findRecipe(level)`, `recipeTime(r)`, `outputs(r)` (stacks that must fit) and `consume(r)`. Optional: `results(r, level)` for random byproducts (what does not fit drops), `matches(r, level)` for a cheap recheck, `stepCost(r)`. The recipe is cached until an input slot changes, and progress resets when the recipe changes.
+
+`WorkBlockEntity` stays as a deprecated shim for alpha.1 code (`workTime`, `finishWork`, the per-mille `data` and `DATA_*`). It goes before 1.0.0.
+
+Menus: `MachineMenuData` (`menuData()`) has 7 slots: `PROGRESS`, `TOTAL`, `ENERGY_LO`/`HI`, `CAPACITY_LO`/`HI` and `GAUGE` (0..1000). Read them with `MachineMenuData.energy(data)`, `capacity(data)`, `progress(data)` and `gauge(data)`. Use a `SimpleContainerData(MachineMenuData.COUNT)` on the client.
+
+#### Drives
+
+`Drive`: `tryStep(machine, cost)`, `gauge(machine)`, `usesEnergy()`, `acceptsFuel(machine, stack)`, `handlesEmptyHand()`, `crank(machine, player)`, `voltageRating()`. `Drives.CRANK`, `FUEL` and `ENERGY` are registered as `workshopcore:crank`, `fuel` and `energy`. Use `Drives.register(id, drive)`, `get(id)` and `id(drive)`. Energy is exposed to cables only when the drive `usesEnergy()` or the machine produces (maxOut above 0), so a crank or firebox machine shows no cable connection. Capabilities are invalidated when the drive changes, when `exposed()` or the energy state flips, and when you call `invalidateCapabilities()` after changing an energy side.
+
+#### Voltage
+
+`Voltage.NONE/LV/MV/HV` (tiers -1..2, rates 0/1000/8000/64000 FE/t). A machine's voltage is an energy power part's, then the core's `.voltage(...)`, then the drive's `voltageRating()`, then `Voltage.defaultRating` (NONE, so other mods stay unrated unless they opt in). `voltageRating(side)` and `voltageSent(side)` give the tier, or -1. Cables call `receiveAtVoltage(side, sentTier, amount, simulate)`, which applies the core's `Overvoltage`: `IGNORE`, `CLAMP` (at most the machine's own rate) or `BLOW` (the default). `blow(level)` clears the contents and calls `Voltage.blow(level, pos)`, which removes the block and explodes with power 2. Terrain breaks only if `Voltage.breaksTerrain` says so (default no). Producers push to `energyOut` sides each tick (`pushEnergy`); a Core machine next door goes through `receiveAtVoltage`.
+
+#### Ownership, extras
+
+`Ownership`: `owner()`, `setOwner`, `isPrivate()`, `setPrivate`, `isOwner(player)`, `toggle(player)` (owner only, callable from a menu packet) and `canOpen(player)`. Load and save it with the default keys or your own. On an `owned()` machine the owner is set on placement and on finishing; a private machine opens only for its owner or an `actorAllowed` player.
+
+`MachineExtras.toMachine(chassisBe, machineBe)` runs after finishing, and `toChassis(machineBe, chassisBe)` after disassembly. Register it per core.
+
+#### Loot tables
+
+`MachineLoot.builder("yourmod:grinder").properties(block.lootProperties()).height2().keepPartsWithoutTool().components(...).rootKey("YourKey").json(legacy)` writes the machine loot table. It also runs from the jar:
+
+```
+java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--keep-parts] [--legacy] [--components a,b] [--root Key]
 ```
 
-On 1.20.1 use `{"function":"minecraft:copy_nbt","source":"block_entity","ops":[{"source":"WorkshopCore","target":"WorkshopCore","op":"replace"}]}` plus the same `copy_state`. The target is the item's root `WorkshopCore` tag, which the machine reads when placed. List only the properties the block has in `copy_state`, and drop that function when it has neither. A chassis needs a plain self-drop table; it adds its fitted parts itself.
+The default follows Simple Machines: the pool needs a pickaxe (`match_tool #minecraft:pickaxes`). The machine drops as one item keeping its parts and energy; contents spill. 26.x and 1.21.1 use `copy_components` (default: `workshopcore:energy`, `worktop`, `upgrades`, `drive`, `board`). 1.20.1 (`--legacy`) uses `copy_nbt` with the root key (`WorkshopCore` by default), which the machine reads when placed. `copy_state` lists the given properties. A chassis needs a plain self-drop table; it adds its fitted parts itself.
 
 Call `Machines.expose(...)` from mod init for every machine type, as before.
+
+#### Migrating from alpha.1b
+
+- Extend `ProcessMachine<R>` (or keep `WorkBlockEntity` for now). `workTime` and `finishWork` become `findRecipe`, `recipeTime`, `outputs` and `consume`. `energyPerTick()` is now `energyPerStep()`.
+- `Drive.run(machine, level, cost)` becomes `tryStep(machine, cost)`, and `level(machine)` becomes `gauge(machine)`. Drives take a `MachineBlockEntity`.
+- `MachineUpgrade.speed(percent)` and `storage(percent)` become `extraHalfSteps`, `storageAdd` and `intakeAdd`. `speed()` and `storage()` on the machine are gone.
+- `ChassisBlock`/`MachineBlock` property getters return `Property<String>`; use `coreValues()` and `panelValues()` for the lists.
+- `Machines.expose`, `MachineBlock.builder` and `Assembly.disassemble` take `MachineBlockEntity` types.
+- Menus: read `MachineMenuData` from `menuData()` (the shim keeps the old `data`).
+- Loot: regenerate with `MachineLoot`; the pickaxe rule is new.
+- A firebox or crank machine no longer exposes energy.
 
 #### Energy and transfer
 
@@ -546,7 +599,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 |---|---|---|---|
 | NeoForge 26.x | `Capabilities.Item.BLOCK` (`WorldlyContainerWrapper`) | `Capabilities.Energy.BLOCK` (FE) | `ResourceHandler` transfer API |
 | NeoForge 1.21.1 | `Capabilities.ItemHandler.BLOCK` (`SidedInvWrapper`) | `Capabilities.EnergyStorage.BLOCK` (FE) | `IItemHandler` / `IFluidHandler` |
-| Forge 1.20.1 | `WorkBlockEntity.getCapability` (`SidedInvWrapper`) | `ForgeCapabilities.ENERGY` (FE) | `IItemHandler` / `IFluidHandler` |
+| Forge 1.20.1 | `MachineBlockEntity.getCapability` (`SidedInvWrapper`) | `ForgeCapabilities.ENERGY` (FE) | `IItemHandler` / `IFluidHandler` |
 | Fabric (all) | Fabric's `Container` fallback | Team Reborn Energy `EnergyStorage.SIDED` fallback | Fabric Transfer API (81 droplets = 1 mB) |
 
 On Fabric, Team Reborn Energy is bundled inside the Workshop Core jar (3.0.0 on 1.20.1, 4.1.0 on 1.21.1, 5.0.0 on 26.x) and `fabric.mod.json` depends on it, as Simple Machines does. Consumers do not need to add it unless they call its API themselves.

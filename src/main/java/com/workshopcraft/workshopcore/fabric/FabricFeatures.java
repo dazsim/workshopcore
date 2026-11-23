@@ -52,8 +52,10 @@ public final class FabricFeatures {
         com.workshopcraft.workshopcore.machine.internal.CoreComponents.register((id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type));
         //?}
         CoreContent.registerItems((id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item));
+        boolean aliased = false;
         for (Map.Entry<Identifier, Identifier> e : CoreContent.legacyAliases().entrySet()) {
             if (BuiltInRegistries.ITEM.containsKey(e.getKey())) continue;
+            aliased = true;
             final Identifier to = e.getValue();
             Item.Properties props = CoreContent.properties(e.getKey());
             //? if >=26.1 {
@@ -62,6 +64,13 @@ public final class FabricFeatures {
             //?}
             Registry.register(BuiltInRegistries.ITEM, e.getKey(), new AliasItem(props, () -> CoreContent.item(to)));
         }
+        //? if <26.1 {
+        /*if (aliased) {
+            net.fabricmc.fabric.api.resource.ResourceManagerHelper.registerBuiltinResourcePack(Ids.of(WorkshopCore.MOD_ID, "sm_aliases"),
+                    FabricLoader.getInstance().getModContainer(WorkshopCore.MOD_ID).orElseThrow(),
+                    net.fabricmc.fabric.api.resource.ResourcePackActivationType.ALWAYS_ENABLED);
+        }
+        *///?}
         registerCondition();
         //? if >=26.1 {
         net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries -> {

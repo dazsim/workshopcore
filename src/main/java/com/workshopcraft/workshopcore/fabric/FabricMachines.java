@@ -2,7 +2,8 @@ package com.workshopcraft.workshopcore.fabric;
 
 import com.workshopcraft.workshopcore.machine.EnergyBuffer;
 import com.workshopcraft.workshopcore.machine.Transfer;
-import com.workshopcraft.workshopcore.machine.WorkBlockEntity;
+import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
+import net.minecraft.core.Direction;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
@@ -28,7 +29,7 @@ public final class FabricMachines {
 
     public static void init() {
         EnergyStorage.SIDED.registerFallback((level, pos, state, be, side) ->
-                be instanceof WorkBlockEntity m ? m.energyHandle(Energy::new) : null);
+                be instanceof MachineBlockEntity m && m.energyExposed(side) ? m.energyHandle(side, Energy::new) : null);
         EnergyBuffer.lookup = (level, pos, side) -> EnergyStorage.SIDED.find(level, pos, side) != null;
         EnergyBuffer.pusher = (level, pos, side, amount) -> {
             final EnergyStorage s = EnergyStorage.SIDED.find(level, pos, side);
@@ -86,26 +87,31 @@ public final class FabricMachines {
         return s != null && s != Storage.empty();
     }
 
-    /** EnergyBuffer as a Team Reborn Energy storage. */
+    /** A machine's EnergyBuffer as a Team Reborn Energy storage for one side. */
     public static final class Energy extends SnapshotParticipant<Integer> implements EnergyStorage {
+        private final MachineBlockEntity machine;
         private final EnergyBuffer buffer;
+        private final Direction side;
 
-        public Energy(EnergyBuffer buffer) {
-            this.buffer = buffer;
+        public Energy(MachineBlockEntity machine, Direction side) {
+            this.machine = machine;
+            this.buffer = machine.energy();
+            this.side = side;
         }
 
         @Override
         public boolean supportsInsertion() {
-            return buffer.maxIn > 0;
+            return buffer.maxIn > 0 && machine.energyIn(side);
         }
 
         @Override
         public boolean supportsExtraction() {
-            return buffer.maxOut > 0;
+            return buffer.maxOut > 0 && machine.energyOut(side);
         }
 
         @Override
         public long insert(long amount, TransactionContext tx) {
+            if (!supportsInsertion()) return 0;
             final int n = (int) Math.min(buffer.capacity - buffer.energy, Math.min(amount, buffer.maxIn));
             if (n <= 0) return 0;
             updateSnapshots(tx);
@@ -115,6 +121,7 @@ public final class FabricMachines {
 
         @Override
         public long extract(long amount, TransactionContext tx) {
+            if (!supportsExtraction()) return 0;
             final int n = (int) Math.min(buffer.energy, Math.min(amount, buffer.maxOut));
             if (n <= 0) return 0;
             updateSnapshots(tx);

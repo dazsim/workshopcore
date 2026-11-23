@@ -97,5 +97,10 @@
   "tag.item.workshopcore.power_parts": "Machine power parts",
   "tag.item.workshopcore.drives.fuel": "Fuel power parts",
   "message.workshopcore.assembly.core_refused": "This chassis does not take that core",
-  "message.workshopcore.assembly.finish_refused": "This machine does not come in that finish"
+  "message.workshopcore.assembly.finish_refused": "This machine does not come in that finish",
+  "message.workshopcore.machine.private": "Private: only you can open it",
+  "message.workshopcore.machine.public": "Public: anyone can open it",
+  "message.workshopcore.machine.locked": "This machine is private",
+  "message.workshopcore.machine.wound": "Fully wound",
+  "message.workshopcore.assembly.needs_space": "This machine needs the space above it"
 }

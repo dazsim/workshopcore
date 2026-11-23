@@ -3,7 +3,8 @@ package com.workshopcraft.workshopcore.neoforge;
 import com.workshopcraft.workshopcore.machine.EnergyBuffer;
 import com.workshopcraft.workshopcore.machine.Machines;
 import com.workshopcraft.workshopcore.machine.Transfer;
-import com.workshopcraft.workshopcore.machine.WorkBlockEntity;
+import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
+import net.minecraft.core.Direction;
 import java.util.function.Supplier;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.Fluid;
@@ -82,12 +83,12 @@ final class NeoMachines {
     }
 
     private static void capabilities(RegisterCapabilitiesEvent e) {
-        for (Supplier<? extends BlockEntityType<? extends WorkBlockEntity>> s : Machines.exposed()) register(e, s.get());
+        for (Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> s : Machines.exposed()) register(e, s.get());
     }
 
-    private static <T extends WorkBlockEntity> void register(RegisterCapabilitiesEvent e, BlockEntityType<T> type) {
-        e.registerBlockEntity(Capabilities.Item.BLOCK, type, WorldlyContainerWrapper::new);
-        e.registerBlockEntity(Capabilities.Energy.BLOCK, type, (be, side) -> be.energyHandle(Handler::new));
+    private static <T extends MachineBlockEntity> void register(RegisterCapabilitiesEvent e, BlockEntityType<T> type) {
+        e.registerBlockEntity(Capabilities.Item.BLOCK, type, (be, side) -> be.exposed() ? new WorldlyContainerWrapper(be, side) : null);
+        e.registerBlockEntity(Capabilities.Energy.BLOCK, type, (be, side) -> be.energyExposed(side) ? be.energyHandle(side, Handler::new) : null);
     }
 
     @SuppressWarnings("deprecation")
@@ -95,12 +96,16 @@ final class NeoMachines {
         return Transaction.open(Transaction.getCurrentOpenedTransaction());
     }
 
-    /** EnergyBuffer as a NeoForge energy handler. */
+    /** A machine's EnergyBuffer as a NeoForge energy handler for one side. */
     static final class Handler extends SnapshotJournal<Integer> implements EnergyHandler {
+        private final MachineBlockEntity machine;
         private final EnergyBuffer buffer;
+        private final Direction side;
 
-        Handler(EnergyBuffer buffer) {
-            this.buffer = buffer;
+        Handler(MachineBlockEntity machine, Direction side) {
+            this.machine = machine;
+            this.buffer = machine.energy();
+            this.side = side;
         }
 
         @Override
@@ -115,6 +120,7 @@ final class NeoMachines {
 
         @Override
         public int insert(int amount, TransactionContext tx) {
+            if (!machine.energyIn(side)) return 0;
             final int n = Math.min(buffer.capacity - buffer.energy, Math.min(amount, buffer.maxIn));
             if (n <= 0) return 0;
             updateSnapshots(tx);
@@ -124,6 +130,7 @@ final class NeoMachines {
 
         @Override
         public int extract(int amount, TransactionContext tx) {
+            if (!machine.energyOut(side)) return 0;
             final int n = Math.min(buffer.energy, Math.min(amount, buffer.maxOut));
             if (n <= 0) return 0;
             updateSnapshots(tx);

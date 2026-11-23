@@ -29,6 +29,7 @@ public final class PowerParts {
             .drive(Drives.FUEL).voltage(Voltage.LV).build();
 
     private static final Map<Identifier, PowerPart> PARTS = new ConcurrentHashMap<>();
+    private static final Map<Identifier, PowerPart> TAGGED = new ConcurrentHashMap<>();
 
     static {
         for (PowerPart p : new PowerPart[]{COUPLING_LV, COUPLING_MV, COUPLING_HV, GEARBOX, ENGINE}) PARTS.put(p.id(), p);
@@ -46,11 +47,24 @@ public final class PowerParts {
         register(part.id(), part);
     }
 
+    /** The registered part, else an LV fuel part for an item in {@link #FUEL_DRIVES}, else null. */
     public static PowerPart get(Identifier item) {
-        return item == null ? null : PARTS.get(item);
+        if (item == null) return null;
+        final PowerPart p = PARTS.get(item);
+        if (p != null) return p;
+        final ItemStack st = Assembly.stack(item);
+        return !st.isEmpty() && st.is(FUEL_DRIVES) ? tagged(item) : null;
     }
 
     public static PowerPart get(ItemStack stack) {
-        return stack.isEmpty() ? null : PARTS.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        if (stack.isEmpty()) return null;
+        final Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        final PowerPart p = PARTS.get(id);
+        if (p != null) return p;
+        return stack.is(FUEL_DRIVES) ? tagged(id) : null;
+    }
+
+    private static PowerPart tagged(Identifier id) {
+        return TAGGED.computeIfAbsent(id, i -> PowerPart.builder(i).drive(Drives.FUEL).voltage(Voltage.LV).build());
     }
 }

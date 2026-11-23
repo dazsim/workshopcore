@@ -31,6 +31,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
     Identifier panels;
     Identifier looseUpgrade;
     final List<Identifier> upgrades = new ArrayList<>();
+    private CompoundTag extra = new CompoundTag();
 
     public ChassisBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -70,6 +71,11 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         return looseUpgrade;
     }
 
+    /** Free data for {@link MachineExtras}, saved as "extra". */
+    public CompoundTag extraData() {
+        return extra;
+    }
+
     void clearParts() {
         core = board = drive = worktop = panels = looseUpgrade = null;
         upgrades.clear();
@@ -95,6 +101,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         looseUpgrade = Layout.id(in.getStringOr("loose_upgrade", ""), ns);
         upgrades.clear();
         upgrades.addAll(Layout.ids(in.getStringOr("upgrades", ""), ns));
+        extra = in.read("extra", CompoundTag.CODEC).map(CompoundTag::copy).orElseGet(CompoundTag::new);
     }
 
     @Override
@@ -107,6 +114,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         out.putString("core", Layout.str(core));
         out.putString("board", Layout.str(board));
         out.putString("drive", Layout.str(drive));
+        if (!extra.isEmpty()) out.store("extra", CompoundTag.CODEC, extra);
     }
 
     @Override
