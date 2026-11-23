@@ -53,6 +53,14 @@ public abstract class ProcessMachine<R> extends MachineBlockEntity {
         return now != null && now.equals(recipe);
     }
 
+    /**
+     * Output slot for result index i of {@link #results} (and {@link #outputs}), or -1 for the first output slot that
+     * fits. Override to keep a byproduct out of the main result slot, e.g. {@code i == 0 ? 3 : 4}.
+     */
+    protected int resultSlot(R recipe, int index) {
+        return -1;
+    }
+
     /** FE per step for this recipe. */
     protected int stepCost(R recipe) {
         return energyPerStep();
@@ -88,7 +96,7 @@ public abstract class ProcessMachine<R> extends MachineBlockEntity {
     @Override
     protected boolean work(ServerLevel level) {
         final R r = recipe(level);
-        if (r == null || !outputsFit(outputs(r))) {
+        if (r == null || !outputsFit(outputs(r), i -> resultSlot(r, i))) {
             if (r == null && progress != 0) {
                 progress = 0;
                 setChanged();
@@ -105,8 +113,9 @@ public abstract class ProcessMachine<R> extends MachineBlockEntity {
                 return true;
             }
             consume(r);
-            for (ItemStack s : results(r, level)) {
-                final ItemStack left = insertOutput(s, false);
+            final List<ItemStack> made = results(r, level);
+            for (int i = 0; i < made.size(); i++) {
+                final ItemStack left = insertOutput(made.get(i), resultSlot(r, i), false);
                 if (!left.isEmpty()) Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1, worldPosition.getZ() + 0.5, left);
             }
             dirty = true;

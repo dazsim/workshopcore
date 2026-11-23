@@ -5,11 +5,9 @@ import com.workshopcraft.workshopcore.WorkshopCore;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 
 /** Core's drives and the drive registry. */
 public final class Drives {
@@ -50,34 +48,8 @@ public final class Drives {
         }
     });
 
-    /** Burns furnace fuel from the machine's fuel slot, only while there is work. */
-    public static final Drive FUEL = register(Ids.of(WorkshopCore.MOD_ID, "fuel"), new Drive() {
-        @Override
-        public boolean tryStep(MachineBlockEntity m, int cost) {
-            if (m.driveTicks <= 0) {
-                final int slot = m.fuelSlot();
-                if (slot < 0 || !(m.getLevel() instanceof ServerLevel level)) return false;
-                final ItemStack fuel = m.getItem(slot);
-                final int burn = fuel.isEmpty() ? 0 : Fuels.burnTime(level, fuel, m);
-                if (burn <= 0) return false;
-                m.setItem(slot, Fuels.consume(fuel));
-                m.driveTicks = burn;
-                m.driveTotal = burn;
-            }
-            m.driveTicks--;
-            return true;
-        }
-
-        @Override
-        public boolean acceptsFuel(MachineBlockEntity m, ItemStack stack) {
-            return Fuels.isFuel(m.getLevel(), stack);
-        }
-
-        @Override
-        public int gauge(MachineBlockEntity m) {
-            return m.driveTotal <= 0 ? 0 : Math.min(1000, m.driveTicks * 1000 / m.driveTotal);
-        }
-    });
+    /** Burns furnace fuel from the machine's fuel slot, only while there is work, full burn time, any furnace fuel. */
+    public static final FuelDrive FUEL = FuelDrive.builder().register(Ids.of(WorkshopCore.MOD_ID, "fuel"));
 
     /** Uses cost FE from the machine's EnergyBuffer per step. */
     public static final Drive ENERGY = register(Ids.of(WorkshopCore.MOD_ID, "energy"), new Drive() {

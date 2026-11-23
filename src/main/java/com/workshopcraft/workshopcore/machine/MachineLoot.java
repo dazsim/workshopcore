@@ -1,16 +1,22 @@
 package com.workshopcraft.workshopcore.machine;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Loot table generator for machine blocks. The machine drops as one item keeping its parts and energy; contents spill
- * from the block entity. By default it drops whatever the tool; {@link #tool} adds a match_tool condition (Simple
- * Machines uses "pickaxe"). Pure Java, so it also runs from the jar:
- * {@code java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--tool pickaxe] [--format 1.20.1|1.21|26.3] [--components a,b] [--root Key]}
+ * from the block entity. The pool has survives_explosion, like Simple Machines. {@link #tool} adds a match_tool
+ * condition; from the command line the tool is otherwise read from the block's mineable tag in your resources
+ * ({@link #mineableTool}), and --any-tool turns that off for blocks that drop by hand. Pure Java, so it also runs
+ * from the jar:
+ * {@code java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--tool pickaxe|none] [--any-tool] [--resources dir] [--format 1.20.1|1.21|26.3] [--no-explosion] [--components a,b] [--root Key]}
  */
 public final class MachineLoot {
-    public static final List<String> CORE_COMPONENTS = List.of("workshopcore:energy", "workshopcore:worktop", "workshopcore:upgrades", "workshopcore:drive", "workshopcore:board");
+    public static final List<String> CORE_COMPONENTS = List.of("workshopcore:energy", "workshopcore:worktop", "workshopcore:upgrades", "workshopcore:drive", "workshopcore:board", "workshopcore:panels");
 
     private final String block;
     private final List<String> properties = new ArrayList<>();
@@ -18,6 +24,7 @@ public final class MachineLoot {
     private String rootKey = "WorkshopCore";
     private boolean height2;
     private String tool;
+    private boolean explosion = true;
 
     private MachineLoot(String block) {
         this.block = block;
@@ -74,6 +81,46 @@ public final class MachineLoot {
         return this;
     }
 
+    /** Adds survives_explosion (default true, Simple Machines' rule). False drops the machine whole from any explosion. */
+    public MachineLoot survivesExplosion(boolean on) {
+        explosion = on;
+        return this;
+    }
+
+    /**
+     * Picks the tool the way vanilla decides drops: none unless the block requires the correct tool, else the tool of
+     * its mineable tag ("pickaxe", "axe", "shovel", "hoe" or a "#tag"). See {@link MachineBlock#lootTool}.
+     */
+    public MachineLoot toolFrom(String mineable, boolean requiresCorrectTool) {
+        return tool(requiresCorrectTool ? mineable : null);
+    }
+
+    /**
+     * The mineable tool for blockId found in the block tags under the resource roots (data/<ns>/tags/block or blocks/
+     * mineable/<tool>.json), e.g. "pickaxe", or null if no mineable tag lists it.
+     */
+    public static String mineableTool(String blockId, List<Path> roots) {
+        final String quoted = "\"" + blockId + "\"";
+        for (Path root : roots) {
+            if (!Files.isDirectory(root)) continue;
+            try (Stream<Path> files = Files.walk(root)) {
+                for (Path f : (Iterable<Path>) files::iterator) {
+                    final Path parent = f.getParent();
+                    if (parent == null || !parent.getFileName().toString().equals("mineable") || !f.toString().endsWith(".json")) continue;
+                    final String tags = parent.getParent() == null ? "" : parent.getParent().getFileName().toString();
+                    if (!tags.equals("block") && !tags.equals("blocks")) continue;
+                    if (Files.readString(f).contains(quoted)) {
+                        final String n = f.getFileName().toString();
+                        return n.substring(0, n.length() - 5);
+                    }
+                }
+            } catch (IOException e) {
+                System.err.println("MachineLoot: cannot read " + root + ": " + e.getMessage());
+            }
+        }
+        return null;
+    }
+
     /** Loot table formats. */
     public enum Format {
         /** 1.20.1: copy_nbt, tag predicates. */
@@ -104,6 +151,7 @@ public final class MachineLoot {
             f.add("{\"" + fk + "\":\"minecraft:copy_state\",\"block\":\"" + block + "\",\"properties\":" + list(properties) + "}");
         }
         final List<String> conditions = new ArrayList<>();
+        if (explosion) conditions.add("{\"" + ck + "\":\"minecraft:survives_explosion\"}");
         if (tool != null) {
             conditions.add(format == Format.LEGACY
                     ? "{\"condition\":\"minecraft:match_tool\",\"predicate\":{\"tag\":\"" + tool + "\"}}"
@@ -140,18 +188,29 @@ public final class MachineLoot {
 
     public static void main(String[] args) {
         if (args.length == 0) {
-            System.err.println("usage: MachineLoot <block id> [--props a,b] [--height2] [--tool pickaxe|#tag] [--format 1.20.1|1.21|26.3] [--legacy] [--components a,b] [--root Key]");
+            System.err.println("usage: MachineLoot <block id> [--props a,b] [--height2] [--tool pickaxe|#tag|none] [--any-tool] [--resources dir]... [--format 1.20.1|1.21|26.3] [--legacy] [--no-explosion] [--components a,b] [--root Key]");
             System.exit(2);
         }
         final MachineLoot loot = builder(args[0]);
         Format format = Format.MODERN;
+        boolean toolGiven = false, anyTool = false;
+        final List<Path> roots = new ArrayList<>();
         for (int i = 1; i < args.length; i++) {
             switch (args[i]) {
+                case "--any-tool" -> anyTool = true;
+                case "--resources" -> roots.add(Path.of(args[++i]));
+                case "--no-explosion" -> loot.survivesExplosion(false);
                 case "--props" -> loot.properties(args[++i].split(","));
                 case "--height2" -> loot.height2();
-                case "--keep-parts" -> loot.keepPartsWithoutTool();
+                case "--keep-parts" -> {
+                    loot.keepPartsWithoutTool();
+                    toolGiven = true;
+                }
                 case "--legacy" -> format = Format.LEGACY;
-                case "--tool" -> loot.tool(args[++i]);
+                case "--tool" -> {
+                    loot.tool(args[++i]);
+                    toolGiven = true;
+                }
                 case "--format" -> format = switch (args[++i]) {
                     case "1.20.1", "legacy" -> Format.LEGACY;
                     case "26.3" -> Format.V26_3;
@@ -161,6 +220,14 @@ public final class MachineLoot {
                 case "--root" -> loot.rootKey(args[++i]);
                 default -> throw new IllegalArgumentException("unknown option " + args[i]);
             }
+        }
+        if (!toolGiven) {
+            if (roots.isEmpty()) {
+                for (String d : List.of("src/main/resources", "src/main/generated", "src/generated/resources")) roots.add(Path.of(d));
+            }
+            final String found = mineableTool(args[0], roots);
+            if (found != null && !anyTool) loot.tool(found);
+            if (found != null) System.err.println("MachineLoot: " + args[0] + " is mineable/" + found + (anyTool ? ", --any-tool: drops with any tool" : ", needs that tool"));
         }
         System.out.println(loot.json(format));
     }

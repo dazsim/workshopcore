@@ -14,7 +14,13 @@ import net.minecraft.core.component.DataComponentType;
  */
 public record MachineComponents(DataComponentType<Integer> energy, DataComponentType<String> worktop,
                                 DataComponentType<String> upgrades, DataComponentType<String> drive,
-                                DataComponentType<String> board, String storageKey) {
+                                DataComponentType<String> board, DataComponentType<String> panels, String storageKey) {
     public static final MachineComponents CORE = new MachineComponents(CoreComponents.ENERGY, CoreComponents.WORKTOP,
-            CoreComponents.UPGRADES, CoreComponents.DRIVE, CoreComponents.BOARD, CoreComponents.STORAGE);
+            CoreComponents.UPGRADES, CoreComponents.DRIVE, CoreComponents.BOARD, CoreComponents.PANELS, CoreComponents.STORAGE);
+
+    /** Without a panels type: the panels come back as the finish's default (Simple Machines' items). */
+    public MachineComponents(DataComponentType<Integer> energy, DataComponentType<String> worktop, DataComponentType<String> upgrades,
+                             DataComponentType<String> drive, DataComponentType<String> board, String storageKey) {
+        this(energy, worktop, upgrades, drive, board, null, storageKey);
+    }
 }

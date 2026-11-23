@@ -132,6 +132,7 @@ public final class Assembly {
                         return true;
                     }
                     be.core = id;
+                    if (c.extras() != null) c.extras().fromCoreItem(stack, be);
                     next = withName(state, chassis.coreProperty(), c.name());
                 }
             }
@@ -247,6 +248,7 @@ public final class Assembly {
         if (!(level.getBlockEntity(pos) instanceof ChassisBlockEntity be) || !(state.getBlock() instanceof ChassisBlock chassis)) return false;
         final ChassisStage stage = ChassisBlock.stage(state);
         Identifier part;
+        ItemStack coreDrop = null;
         BlockState next = state;
         switch (stage) {
             case FRAME -> {
@@ -287,17 +289,27 @@ public final class Assembly {
                 next = state.setValue(ChassisBlock.STEP, ChassisStage.CORE_FIXED.step());
             }
             default -> {
-                part = be.core;
+                coreDrop = coreStack(be);
+                part = null;
                 be.core = null;
+                be.clearExtraData();
                 next = withName(state, chassis.coreProperty(), Finishes.NONE).setValue(ChassisBlock.STEP, ChassisStage.FRAME.step());
             }
         }
         be.changed();
         if (next != state) level.setBlock(pos, next, Block.UPDATE_ALL);
-        final ItemStack drop = stack(part);
+        final ItemStack drop = coreDrop != null ? coreDrop : stack(part);
         if (!drop.isEmpty()) Block.popResource(level, pos.above(), drop);
         ratchet(level, pos);
         return true;
+    }
+
+    /** The fitted core as an item, with whatever its {@link MachineExtras#toCoreItem} puts back on it. */
+    static ItemStack coreStack(ChassisBlockEntity be) {
+        final ItemStack s = stack(be.core);
+        final MachineCore c = core(be.core);
+        if (!s.isEmpty() && c != null && c.extras() != null) c.extras().toCoreItem(be, s);
+        return s;
     }
 
     /** Turns a finished machine back into its chassis at the panels-fixed stage. The worktop pops off; contents spill. */
@@ -334,7 +346,8 @@ public final class Assembly {
     public static List<ItemStack> parts(BlockState state, ChassisBlockEntity be) {
         final List<ItemStack> out = new ArrayList<>();
         final ChassisStage stage = ChassisBlock.stage(state);
-        add(out, be.core);
+        final ItemStack coreItem = coreStack(be);
+        if (!coreItem.isEmpty()) out.add(coreItem);
         if (stage.step() >= ChassisStage.BOARD_LOOSE.step()) add(out, board(be));
         add(out, be.drive);
         for (Identifier u : be.upgrades()) add(out, u);

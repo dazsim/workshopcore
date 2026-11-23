@@ -50,7 +50,7 @@ import com.workshopcraft.workshopcore.compat.component.DataComponentMap;
  * in and out, an {@link #exposed()} gate, auto-output on sides toggled with a screwdriver, optional ownership.
  * Saved in Simple Machines' layout (Items, progress, total, energy, worktop, outputs, upgrades, owner, private) plus
  * Core's drive, board, panels, drive_ticks, drive_total and wc_layout. Tier and panel are block state. Mined, the
- * machine item keeps energy, worktop, upgrades, drive and board through {@link #machineComponents()}.
+ * machine item keeps energy, worktop, upgrades, drive, board and panels through {@link #machineComponents()}.
  * A chassis is optional: a machine block entity placed on its own works with its core's default drive.
  */
 public abstract class MachineBlockEntity extends CompatContainerBlockEntity implements WorldlyContainer, ScrewdriverTarget {
@@ -69,6 +69,8 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
     private final MachineMenuData menuData = new MachineMenuData(this);
     private int outputs;
     private int boost;
+    private int pushStart;
+    private int redstone;
     private int capState = -1;
     private Boolean hasOutputs;
     private Identifier worktop;
@@ -325,6 +327,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         upgrades.clear();
         upgrades.addAll(c.upgrades);
         applyParts();
+        if (c.energy > 0) energy.energy = Math.min(energy.capacity, c.energy);
         outputs = defaultOutputs(getBlockState());
         invalidateCapabilities();
         sync();
@@ -338,6 +341,8 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         c.drive = drive;
         c.panels = panels();
         c.upgrades.addAll(upgrades);
+        final MachineCore core = core();
+        if (core != null && core.keepEnergyOnDisassemble()) c.energy = energy.energy;
         return c;
     }
 
@@ -393,10 +398,14 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         Voltage.blow(level, worldPosition);
     }
 
-    /** Pushes energy out of every {@link #energyOut} side, voltage checked against Core machines. */
+    /** Pushes energy out of every {@link #energyOut} side, starting one side further each call, voltage checked against Core machines. */
     public int pushEnergy(ServerLevel level) {
         int total = 0;
-        for (Direction d : Direction.values()) {
+        final Direction[] all = Direction.values();
+        final int start = pushStart;
+        pushStart = (pushStart + 1) % all.length;
+        for (int k = 0; k < all.length; k++) {
+            final Direction d = all[(start + k) % all.length];
             if (energy.energy <= 0) break;
             if (!energyOut(d)) continue;
             final int offer = Math.min(energy.energy, energy.maxOut);
@@ -413,6 +422,56 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
             }
         }
         return total;
+    }
+
+    // ---- redstone and menu
+
+    /** True if this machine has a redstone mode (Simple Machines' auto crafter). Off by default. */
+    public boolean redstoneControl() {
+        return false;
+    }
+
+    /** 0 always runs, 1 runs with a signal, 2 runs without one. Saved as "redstone". */
+    public int redstoneMode() {
+        return redstone;
+    }
+
+    public void setRedstoneMode(int mode) {
+        redstone = Math.floorMod(mode, 3);
+        sync();
+    }
+
+    /** Next mode; call it from your menu's button. */
+    public void cycleRedstone() {
+        setRedstoneMode(redstone + 1);
+    }
+
+    /** True if the redstone mode lets the machine work now. */
+    public boolean redstoneAllows(ServerLevel level) {
+        if (!redstoneControl() || redstone == 0) return true;
+        final boolean powered = level.hasNeighborSignal(worldPosition);
+        return redstone == 1 ? powered : !powered;
+    }
+
+    /** Menu slot {@link MachineMenuData#MODE}. Default: the redstone mode. */
+    public int menuMode() {
+        return redstone;
+    }
+
+    /**
+     * Menu slot {@link MachineMenuData#INFO}, Simple Machines' layout: upgrade counts in the low 8 bits
+     * ({@link #menuUpgrades}), voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends energy.
+     */
+    public int menuInfo() {
+        final Voltage v = voltage();
+        final int tier = v == Voltage.NONE ? 0 : v.tier() + 1;
+        final boolean sendsOnly = energy.maxOut > 0 && energy.maxIn <= 0;
+        return menuUpgrades() & 0xFF | (tier & 3) << 8 | (sendsOnly ? 1 << 10 : 0);
+    }
+
+    /** Packed upgrade counts for menus. Default 0; Simple Machines packs 2 bits per upgrade kind. */
+    protected int menuUpgrades() {
+        return 0;
     }
 
     // ---- ownership
@@ -483,11 +542,14 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         final int runs = 1 + boost / 2;
         boost %= 2;
         boolean worked = false;
-        for (int i = 0; i < runs; i++) {
+        final boolean allowed = redstoneAllows(level);
+        for (int i = 0; allowed && i < runs; i++) {
             if (!work(level)) break;
             worked = true;
         }
-        setLit(level, worked);
+        final Drive d = drive();
+        d.tick(this, worked);
+        setLit(level, worked || d.lit(this));
         if (energy.maxOut > 0 && energy.energy > 0) pushEnergy(level);
         if (outputs != 0 && Math.floorMod(level.getGameTime() + worldPosition.hashCode(), PUSH_INTERVAL) == 0) pushOutputs(level);
     }
@@ -530,17 +592,22 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     /** Puts stack into the output slots, merging first. Returns what did not fit. With simulate, slots are untouched. */
     public ItemStack insertOutput(ItemStack stack, boolean simulate) {
-        final ItemStack left = insertInto(stack, simulate);
+        return insertOutput(stack, -1, simulate);
+    }
+
+    /** Puts stack into output slot only (or any output slot when slot is -1). Returns what did not fit. */
+    public ItemStack insertOutput(ItemStack stack, int slot, boolean simulate) {
+        final ItemStack left = insertInto(stack, slot, simulate);
         if (!simulate) setChanged();
         return left;
     }
 
-    private ItemStack insertInto(ItemStack stack, boolean simulate) {
+    private ItemStack insertInto(ItemStack stack, int only, boolean simulate) {
         ItemStack left = stack.copy();
         for (int pass = 0; pass < 2 && !left.isEmpty(); pass++) {
             for (int s : slots) {
                 if (left.isEmpty()) break;
-                if (!isOutput(s)) continue;
+                if (only >= 0 ? s != only : !isOutput(s)) continue;
                 final ItemStack cur = items.get(s);
                 if (pass == 0 && (cur.isEmpty() || !same(cur, left))) continue;
                 if (pass == 1 && !cur.isEmpty()) continue;
@@ -559,12 +626,18 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     /** True if every stack fits into the output slots together. */
     public boolean outputsFit(List<ItemStack> stacks) {
+        return outputsFit(stacks, i -> -1);
+    }
+
+    /** True if every stack fits together, stack i going to slotFor(i) (-1 = any output slot). */
+    public boolean outputsFit(List<ItemStack> stacks, java.util.function.IntUnaryOperator slotFor) {
         final NonNullList<ItemStack> saved = NonNullList.withSize(items.size(), ItemStack.EMPTY);
         for (int i = 0; i < items.size(); i++) saved.set(i, items.get(i).copy());
         boolean ok = true;
-        for (ItemStack st : stacks) {
+        for (int i = 0; i < stacks.size(); i++) {
+            final ItemStack st = stacks.get(i);
             if (st.isEmpty()) continue;
-            if (!insertInto(st, false).isEmpty()) {
+            if (!insertInto(st, slotFor.applyAsInt(i), false).isEmpty()) {
                 ok = false;
                 break;
             }
@@ -584,13 +657,18 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
     }
 
     /**
-     * Screwdriver order: sneak disassembles; then the block's {@link MachineInteraction} screwdriver hooks; then the
+     * Screwdriver order: a private machine refuses anyone but its owner (and {@link #actorAllowed}); sneak
+     * disassembles; then the block's {@link MachineInteraction} screwdriver hooks; then the
      * owner of an owned machine toggles private; then, if the machine has outputs, the clicked side's auto-output.
      */
     @Override
     public ScrewdriverResult useScrewdriver(ScrewdriverContext ctx) {
         if (ctx.level().isClientSide()) return ScrewdriverResult.SUCCESS;
         final Player player = ctx.player();
+        if (!canOpen(player)) {
+            Players.overlay(player, Component.translatable("message.workshopcore.machine.locked"));
+            return ScrewdriverResult.SUCCESS;
+        }
         if (player.isShiftKeyDown()) {
             return Assembly.disassemble(ctx.level(), worldPosition, this) ? ScrewdriverResult.SUCCESS : ScrewdriverResult.PASS;
         }
@@ -632,7 +710,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     @Override
     public boolean canPlaceItem(int slot, ItemStack stack) {
-        if (slot == fuelSlot()) return drive().acceptsFuel(this, stack) || Fuels.isFuel(level, stack);
+        if (slot == fuelSlot()) return drive().acceptsFuel(this, stack);
         return isInput(slot) && accepts(slot, stack);
     }
 
@@ -690,6 +768,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         driveTicks = in.getIntOr("drive_ticks", 0);
         driveTotal = in.getIntOr("drive_total", 0);
         outputs = in.getIntOr("outputs", 0);
+        redstone = Math.floorMod(in.getIntOr("redstone", 0), 3);
         ownership.load(in);
     }
 
@@ -708,6 +787,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         out.putInt("drive_ticks", driveTicks);
         out.putInt("drive_total", driveTotal);
         out.putInt("outputs", outputs);
+        if (redstone != 0) out.putInt("redstone", redstone);
         ownership.save(out);
     }
 
@@ -720,6 +800,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         if (c.upgrades() != null && !upgrades.isEmpty()) b.set(c.upgrades(), Layout.join(upgrades));
         if (c.drive() != null && drive != null) b.set(c.drive(), drive.toString());
         if (c.board() != null && board != null) b.set(c.board(), board.toString());
+        if (c.panels() != null && panels != null) b.set(c.panels(), panels.toString());
     }
 
     @Override
@@ -734,6 +815,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         }
         if (c.drive() != null && in.get(c.drive()) != null) drive = Layout.id(in.get(c.drive()), ns);
         if (c.board() != null && in.get(c.board()) != null) board = Layout.id(in.get(c.board()), ns);
+        if (c.panels() != null && in.get(c.panels()) != null) panels = Layout.id(in.get(c.panels()), ns);
         applyParts();
         if (c.energy() != null) {
             final Integer e = in.get(c.energy());
@@ -750,6 +832,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
         if (c.upgrades() != null) out.discard("upgrades");
         if (c.drive() != null) out.discard("drive");
         if (c.board() != null) out.discard("board");
+        if (c.panels() != null) out.discard("panels");
     }
 
     /** 1.20.1 item and block entity NBT key for the machine components. */

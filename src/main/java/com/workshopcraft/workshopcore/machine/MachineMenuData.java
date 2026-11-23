@@ -7,8 +7,8 @@ import net.minecraft.world.inventory.ContainerData;
  * Add {@link MachineBlockEntity#menuData()} to the menu on the server and a SimpleContainerData(COUNT) on the client.
  */
 public final class MachineMenuData implements ContainerData {
-    public static final int PROGRESS = 0, TOTAL = 1, ENERGY_LO = 2, ENERGY_HI = 3, CAPACITY_LO = 4, CAPACITY_HI = 5, GAUGE = 6;
-    public static final int COUNT = 7;
+    public static final int PROGRESS = 0, TOTAL = 1, ENERGY_LO = 2, ENERGY_HI = 3, CAPACITY_LO = 4, CAPACITY_HI = 5, GAUGE = 6, MODE = 7, INFO = 8;
+    public static final int COUNT = 9;
 
     private final MachineBlockEntity m;
 
@@ -26,6 +26,8 @@ public final class MachineMenuData implements ContainerData {
             case CAPACITY_LO -> m.energy().capacity & 0xFFFF;
             case CAPACITY_HI -> m.energy().capacity >>> 16;
             case GAUGE -> m.drive().gauge(m);
+            case MODE -> m.menuMode();
+            case INFO -> m.menuInfo();
             default -> 0;
         };
     }
@@ -45,6 +47,20 @@ public final class MachineMenuData implements ContainerData {
 
     public static int capacity(ContainerData d) {
         return (d.get(CAPACITY_LO) & 0xFFFF) | (d.get(CAPACITY_HI) & 0xFFFF) << 16;
+    }
+
+    /** Packed upgrade counts from {@link MachineBlockEntity#menuInfo()}. */
+    public static int upgrades(ContainerData d) {
+        return d.get(INFO) & 0xFF;
+    }
+
+    /** Voltage tier shown on the screen, -1 for none. */
+    public static int voltage(ContainerData d) {
+        return (d.get(INFO) >> 8 & 3) - 1;
+    }
+
+    public static boolean sendsOnly(ContainerData d) {
+        return (d.get(INFO) & 1 << 10) != 0;
     }
 
     /** Progress 0..1. */

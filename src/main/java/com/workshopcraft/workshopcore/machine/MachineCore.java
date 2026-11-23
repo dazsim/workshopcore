@@ -21,6 +21,7 @@ public final class MachineCore {
     private final Voltage voltage;
     private final Overvoltage overvoltage;
     private final MachineExtras extras;
+    private final boolean keepEnergy;
 
     private MachineCore(Builder b) {
         this.id = b.id;
@@ -33,6 +34,7 @@ public final class MachineCore {
         this.voltage = b.voltage;
         this.overvoltage = b.overvoltage;
         this.extras = b.extras;
+        this.keepEnergy = b.keepEnergy;
     }
 
     public static Builder builder(Identifier id, Supplier<? extends Block> machine) {
@@ -84,6 +86,10 @@ public final class MachineCore {
     }
 
     /** Extra data moved between chassis and machine, or null. */
+    public boolean keepEnergyOnDisassemble() {
+        return keepEnergy;
+    }
+
     public MachineExtras extras() {
         return extras;
     }
@@ -104,6 +110,7 @@ public final class MachineCore {
         private Voltage voltage = Voltage.NONE;
         private Overvoltage overvoltage = Overvoltage.BLOW;
         private MachineExtras extras;
+        private boolean keepEnergy;
 
         private Builder(Identifier id, Supplier<? extends Block> machine) {
             this.id = id;
@@ -151,6 +158,12 @@ public final class MachineCore {
 
         public Builder extras(MachineExtras extras) {
             this.extras = extras;
+            return this;
+        }
+
+        /** Disassembly keeps the stored energy in the chassis and gives it back when finished again. Off: Simple Machines' rule. */
+        public Builder keepEnergyOnDisassemble() {
+            this.keepEnergy = true;
             return this;
         }
 

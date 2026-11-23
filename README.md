@@ -522,21 +522,23 @@ Tags: `#workshopcore:power_parts` (every power part) and `#workshopcore:drives/f
 
 #### Machine blocks
 
-`MachineBlock.builder(beType).tiers(ChassisTier...).finishes(...).allowNoPanel().defaultWorktop(id).light(n).extraProperties(...).height(2).owned().menuFirst().interaction(MachineInteraction).build(props)` gives `FACING` and `LIT`, plus `tier` (two or more tiers), `panel` (two or more panel values) and `half` (height 2) states, the ticker, comparator output, rotate and mirror. Getters: `tierProperty()`/`panelProperty()` (`Property<String>` or null), `tiers()`, `hasTier`, `tier(state)`, `panel(state)`, `height()`, `owned()`, `interactions()`, `lootProperties()`, `base(state, pos)`.
+`MachineBlock.builder(beType).tiers(ChassisTier...).finishes(...).allowNoPanel().defaultWorktop(id).light(n).extraProperties(...).height(2).owned().menuFirst().particles().interaction(MachineInteraction).build(props)` gives `FACING` and `LIT`, plus `tier` (two or more tiers), `panel` (two or more panel values) and `half` (height 2) states, the ticker, comparator output, rotate and mirror. Getters: `tierProperty()`/`panelProperty()` (`Property<String>` or null), `tiers()`, `hasTier`, `tier(state)`, `panel(state)`, `height()`, `owned()`, `interactions()`, `lootProperties()`, `base(state, pos)`. `particles()` adds furnace flame, smoke and crackle while lit (off by default, as on Simple Machines' chassis machines). `MachineBlock.lootTool(state)` gives the loot tool vanilla would require: none unless the block requires the correct tool, else the tool of its mineable tag.
 
 Clicks, server side, in order:
 - Item in hand: each `MachineInteraction.useItem`, then the empty-hand path.
-- Empty hand: a drive with `handlesEmptyHand()` (the crank) cranks; a fully wound crank shows "Fully wound". Any other drive opens the menu.
+- Empty hand: a drive with `handlesEmptyHand()` (the crank) cranks; a fully wound crank shows "Fully wound" (sneak to open the menu). Any other drive opens the menu. A private machine refuses a stranger's crank.
 - Sneak, empty hand: each `sneakEmptyHand`, then the menu. `menuFirst()` opens the menu first.
-- Screwdriver: sneak disassembles; then each `MachineInteraction.screwdriver`; then, on an `owned()` machine, the owner toggles private; then, if the machine has output slots, the clicked side's auto-output.
+- Screwdriver: a private machine refuses anyone but its owner ("This machine is private"), so strangers can neither disassemble it nor toggle its outputs; sneak disassembles; then each `MachineInteraction.screwdriver`; then, on an `owned()` machine, the owner toggles private; then, if the machine has output slots, the clicked side's auto-output.
 
 `height(2)` adds a dummy upper half. Placing or finishing needs the space above, otherwise the chassis says "needs the space above it". The upper half must fit below the build limit and in replaceable space, or placement is refused. Breaking either half removes both; breaking the upper half breaks the lower one with the player's tool, so the lower half drops per its loot table (condition `half=lower`) and nothing drops in creative. Only the lower half has the block entity. Two-high machines cannot be pushed by pistons. Clicks, the screwdriver and the comparator on the upper half go to the lower one.
 
 #### Machine block entities
 
-`MachineBlockEntity(type, pos, state, slots, energyCapacity, maxEnergyIn[, maxEnergyOut])` replaces `WorkBlockEntity`. Implement `work(ServerLevel)`: one step, returning true if the machine worked (it sets `LIT`). Each tick runs `1 + (boost += extraHalfSteps) / 2` steps (boost keeps the remainder), stopping at the first false. Pay for a step with `tryStep(cost)`, which asks the drive. Hooks: `isInput`, `isOutput`, `accepts`, `onInputChanged`, `fuelSlot`, `energyPerStep` (default 10), `fallbackDrive`, `machineComponents`, `defaultOutputs(state)`, `exposed()`, `energyIn(side)`, `energyOut(side)`, `actorAllowed(player)`, `privateToggleOnScrewdriver()`.
+`MachineBlockEntity(type, pos, state, slots, energyCapacity, maxEnergyIn[, maxEnergyOut])` is the machine base (`WorkBlockEntity` was removed in alpha.3). Implement `work(ServerLevel)`: one step, returning true if the machine worked (it sets `LIT`). Each tick runs `1 + (boost += extraHalfSteps) / 2` steps (boost keeps the remainder), stopping at the first false. Pay for a step with `tryStep(cost)`, which asks the drive. Hooks: `isInput`, `isOutput`, `accepts`, `onInputChanged`, `fuelSlot`, `energyPerStep` (default 10), `fallbackDrive`, `machineComponents`, `defaultOutputs(state)`, `exposed()`, `energyIn(side)`, `energyOut(side)`, `actorAllowed(player)`, `privateToggleOnScrewdriver()`, `redstoneControl()`, `menuMode()`, `menuInfo()`, `menuUpgrades()`.
 
-Parts and state: `core()`, `tier()`, `panel()`, `worktop()`, `panels()`, `board()`, `driveId()`, `powerPart()`, `upgrades()`, `upgradeList()`, `drive()`, `extraHalfSteps()`, `energy()`, `menuData()`, `ownership()`, `outputs()`, `setOutputs`, `toggleOutput`, `hasOutputs()`, `fits`, `store`, `insertOutput`, `outputsFit`, `invalidateCapabilities()`. Public fields `progress`, `total`, `driveTicks`, `driveTotal`.
+Redstone (Simple Machines' auto crafter): return true from `redstoneControl()` and the machine saves `redstone` (0 always runs, 1 with a signal, 2 without) and skips its work steps while the mode says no. `redstoneMode()`, `setRedstoneMode`, `cycleRedstone()` (call it from your menu button), `redstoneAllows(level)`.
+
+Parts and state: `core()`, `tier()`, `panel()`, `worktop()`, `panels()`, `board()`, `driveId()`, `powerPart()`, `upgrades()`, `upgradeList()`, `drive()`, `extraHalfSteps()`, `energy()`, `menuData()`, `ownership()`, `outputs()`, `setOutputs`, `toggleOutput`, `hasOutputs()`, `fits`, `store`, `insertOutput(stack[, slot], simulate)`, `outputsFit(stacks[, slotFor])`, `invalidateCapabilities()`. Public fields `progress`, `total`, `driveTicks`, `driveTotal`.
 
 Sizes are worked out when parts change, not every tick:
 - capacity = max(floor, base capacity x tier storage x (1 + sum of `storageAdd`)), where floor is the largest `capacityFloor` of the power part and upgrades.
@@ -544,17 +546,17 @@ Sizes are worked out when parts change, not every tick:
 - maxOut = base out x tier storage.
 - `ProcessMachine` job time = round(base time / tier speed); the cost per step stays the same.
 
-Saved keys (Simple Machines' layout): `wc_layout` (1), `Items`, `energy`, `progress`, `total`, `worktop`, `panels`, `upgrades`, `drive`, `board`, `drive_ticks`, `drive_total`, `outputs`, `owner`, `private` (only when set). Auto-output runs every 8 ticks, staggered by position, only while some side is on.
+Saved keys (Simple Machines' layout): `wc_layout` (1), `Items`, `energy`, `progress`, `total`, `worktop`, `panels`, `upgrades`, `drive`, `board`, `drive_ticks`, `drive_total`, `outputs`, `redstone`, `owner`, `private` (the last three only when set). Auto-output runs every 8 ticks, staggered by position, only while some side is on.
 
-`ProcessMachine<R>` is the recipe helper. R is whatever the mod matches with (a `RecipeHolder` of its own `RecipeType`, a record). Implement `findRecipe(level)`, `recipeTime(r)`, `outputs(r)` (stacks that must fit) and `consume(r)`. Optional: `results(r, level)` for random byproducts (what does not fit drops), `matches(r, level)` for a cheap recheck, `stepCost(r)`. The recipe is cached until an input slot changes, and progress resets when the recipe changes.
+`ProcessMachine<R>` is the recipe helper. R is whatever the mod matches with (a `RecipeHolder` of its own `RecipeType`, a record). Implement `findRecipe(level)`, `recipeTime(r)`, `outputs(r)` (stacks that must fit) and `consume(r)`. Optional: `results(r, level)` for random byproducts (what does not fit drops), `resultSlot(r, index)` to send result i to one output slot (default -1, the first slot that fits; More Foods uses `i == 0 ? 3 : 4` so a byproduct never lands in the main slot), `matches(r, level)` for a cheap recheck, `stepCost(r)`. The recipe is cached until an input slot changes, and progress resets when the recipe changes.
 
-`WorkBlockEntity` stays as a deprecated shim for alpha.1 code (`workTime`, `finishWork`, the per-mille `data` and `DATA_*`). It goes before 1.0.0.
-
-Menus: `MachineMenuData` (`menuData()`) has 7 slots: `PROGRESS`, `TOTAL`, `ENERGY_LO`/`HI`, `CAPACITY_LO`/`HI` and `GAUGE` (0..1000). Read them with `MachineMenuData.energy(data)`, `capacity(data)`, `progress(data)` and `gauge(data)`. Use a `SimpleContainerData(MachineMenuData.COUNT)` on the client.
+Menus: `MachineMenuData` (`menuData()`) has 9 slots: `PROGRESS`, `TOTAL`, `ENERGY_LO`/`HI`, `CAPACITY_LO`/`HI`, `GAUGE` (0..1000), `MODE` (`menuMode()`, the redstone mode by default) and `INFO` (`menuInfo()`, Simple Machines' layout: upgrade counts in bits 0 to 7 from `menuUpgrades()`, voltage tier + 1 in bits 8 and 9, bit 10 when the machine only sends). Read them with `MachineMenuData.energy(data)`, `capacity(data)`, `progress(data)`, `gauge(data)`, `upgrades(data)`, `voltage(data)` and `sendsOnly(data)`. Use a `SimpleContainerData(MachineMenuData.COUNT)` on the client.
 
 #### Drives
 
-`Drive`: `tryStep(machine, cost)`, `gauge(machine)`, `usesEnergy()`, `acceptsFuel(machine, stack)`, `handlesEmptyHand()`, `crank(machine, player)`, `voltageRating()`. `Drives.CRANK`, `FUEL` and `ENERGY` are registered as `workshopcore:crank`, `fuel` and `energy`. Use `Drives.register(id, drive)`, `get(id)` and `id(drive)`. Energy is exposed to cables only when the drive `usesEnergy()` or the machine produces (maxOut above 0), so a crank or firebox machine shows no cable connection. Capabilities are invalidated when the drive changes, when `exposed()` or the energy state flips, and when you call `invalidateCapabilities()` after changing an energy side.
+`Drive`: `tryStep(machine, cost)`, `gauge(machine)`, `usesEnergy()`, `acceptsFuel(machine, stack)`, `handlesEmptyHand()`, `crank(machine, player)`, `tick(machine, worked)`, `lit(machine)`, `voltageRating()`. The fuel slot takes only what the drive's `acceptsFuel` allows, so a gearbox or coupling machine's fuel slot stays shut.
+
+Fuel drives: `FuelDrive.builder().burn(Burn.VANILLA | WHILE_WORKING | UNTIL_FULL).burnPercent(n).accepts((machine, stack) -> ...).solidOnly().register(id)`. `VANILLA` lights when there is work and burns every tick until spent, and keeps the machine lit (Simple Machines' alloy furnace, with `burnPercent(66)`). `WHILE_WORKING` burns one tick per work step (Core's default). `UNTIL_FULL` also refuses to step while the energy buffer is full (Simple Machines' generator, with `solidOnly()`). An Overclocker's extra steps burn faster in every mode. `Drives.FUEL` is `FuelDrive.builder().register(workshopcore:fuel)`: while working, full burn time, any furnace fuel. `Drives.CRANK`, `FUEL` and `ENERGY` are registered as `workshopcore:crank`, `fuel` and `energy`. Use `Drives.register(id, drive)`, `get(id)` and `id(drive)`. Energy is exposed to cables only when the drive `usesEnergy()` or the machine produces (maxOut above 0), so a crank or firebox machine shows no cable connection. Capabilities are invalidated when the drive changes, when `exposed()` or the energy state flips, and when you call `invalidateCapabilities()` after changing an energy side.
 
 #### Voltage
 
@@ -564,17 +566,19 @@ Menus: `MachineMenuData` (`menuData()`) has 7 slots: `PROGRESS`, `TOTAL`, `ENERG
 
 `Ownership`: `owner()`, `setOwner`, `isPrivate()`, `setPrivate`, `isOwner(player)`, `toggle(player)` (owner only, callable from a menu packet) and `canOpen(player)`. Load and save it with the default keys or your own. On an `owned()` machine the owner is set on placement and on finishing; a private machine opens only for its owner or an `actorAllowed` player.
 
-`MachineExtras.toMachine(chassisBe, machineBe)` runs after finishing, and `toChassis(machineBe, chassisBe)` after disassembly. Register it per core.
+`MachineExtras.toMachine(chassisBe, machineBe)` runs after finishing, and `toChassis(machineBe, chassisBe)` after disassembly. `fromCoreItem(stack, chassisBe)` runs when the core goes on, and `toCoreItem(chassisBe, stack)` when the core comes off or drops, so data riding on the core item (Simple Machines' quarry drill) survives; Core then clears `extraData()`. Register it per core. A chassis block entity can be subclassed for keys of your own.
+
+`MachineCore.builder(...).keepEnergyOnDisassemble()` keeps the machine's energy in the chassis (`energy`) and gives it back when it is finished again. Off by default, as in Simple Machines.
 
 #### Loot tables
 
-`MachineLoot.builder("yourmod:grinder").properties(block.lootProperties()).height2().tool("pickaxe").components(...).rootKey("YourKey").json(legacy)` writes the machine loot table. It also runs from the jar:
+`MachineLoot.builder("yourmod:grinder").properties(block.lootProperties()).height2().tool("pickaxe").survivesExplosion(true).components(...).rootKey("YourKey").json(format)` writes the machine loot table. In data generation, `tool(MachineBlock.lootTool(state))` takes the tool from the block's tags and properties; `toolFrom(mineable, requiresCorrectTool)` does the same from plain values. It also runs from the jar:
 
 ```
-java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--tool pickaxe|#ns:tag|none] [--format 1.20.1|1.21|26.3] [--components a,b] [--root Key]
+java -cp workshopcore.jar com.workshopcraft.workshopcore.machine.MachineLoot yourmod:grinder --props tier,panel [--height2] [--tool pickaxe|#ns:tag|none] [--any-tool] [--resources dir]... [--format 1.20.1|1.21|26.3] [--no-explosion] [--components a,b] [--root Key]
 ```
 
-By default the machine drops with any tool or none. `--tool` (or `tool(...)`) adds `match_tool` on a tag: `pickaxe` means `#minecraft:pickaxes`. `--format` picks the loot syntax; `--legacy` is short for 1.20.1 and `26.3` writes the 26.3 field names. The machine drops as one item keeping its parts and energy; contents spill. 26.x and 1.21.1 use `copy_components` (default: `workshopcore:energy`, `worktop`, `upgrades`, `drive`, `board`). 1.20.1 uses `copy_nbt` with the root key (`WorkshopCore` by default), which the machine reads when placed. `copy_state` lists the given properties. A chassis needs a plain self-drop table; it adds its fitted parts itself.
+Without `--tool`, the command line looks for the block in a `mineable/<tool>.json` block tag under the resource dirs (`--resources`, default `src/main/resources`, `src/main/generated` and `src/generated/resources`, both `tags/block` and 1.20.1 `tags/blocks`) and requires that tool; it says so on stderr. `--any-tool` is for blocks that drop by hand (no `requiresCorrectToolForDrops`): it keeps the drop for every tool. `--tool none` or `--keep-parts` also turn the check off. The builder adds no tool unless you call `tool(...)` or `toolFrom(...)`. `--tool` (or `tool(...)`) adds `match_tool` on a tag: `pickaxe` means `#minecraft:pickaxes`. The pool has `survives_explosion`, like Simple Machines (`--no-explosion` or `survivesExplosion(false)` drops the machine from any explosion). `--format` picks the loot syntax; `--legacy` is short for 1.20.1 and `26.3` writes the 26.3 field names. The machine drops as one item keeping its parts and energy; contents spill. 26.x and 1.21.1 use `copy_components` (default: `workshopcore:energy`, `worktop`, `upgrades`, `drive`, `board`, `panels`). The `panels` component keeps a non-default panels item; a mod's own `MachineComponents` without it (the 6 argument constructor) gets the finish's default panels back. 1.20.1 uses `copy_nbt` with the root key (`WorkshopCore` by default), which the machine reads when placed. `copy_state` lists the given properties. A chassis needs a plain self-drop table; it adds its fitted parts itself.
 
 Call `Machines.expose(...)` from mod init for every machine type, as before.
 
@@ -587,6 +591,17 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - `Machines.expose`, `MachineBlock.builder` and `Assembly.disassemble` take `MachineBlockEntity` types.
 - Menus: read `MachineMenuData` from `menuData()` (the shim keeps the old `data`).
 - Loot: regenerate with `MachineLoot`; add `--tool pickaxe` to keep a pickaxe requirement.
+
+#### Migrating from alpha.2
+
+- `WorkBlockEntity` is gone. Extend `MachineBlockEntity` or `ProcessMachine<R>`.
+- Fuel slots take only what the drive accepts (`Drive.acceptsFuel`). Before, any furnace fuel went in whatever the drive. `Drives.FUEL` is now a `FuelDrive` (same behaviour).
+- `MachineComponents` has a `panels` type before `storageKey`. The old 6 argument constructor still works and leaves it null.
+- `MachineMenuData.COUNT` is 9 (adds `MODE` and `INFO`). Menus that use the constant need no change.
+- Loot tables gain `survives_explosion`, and the command line now picks the tool from the block's mineable tag. Regenerate, and pass `--any-tool` (or `--tool none`) for machines that should drop when mined by hand or with any tool. Add `workshopcore:panels` if you pass your own `--components`.
+- Private machines now refuse a stranger's crank and screwdriver (disassembly and output toggles), not only the menu.
+- Behaviour change since alpha.1 (for changelogs): a fully wound crank shows "Fully wound" instead of opening the menu. Sneak with an empty hand to open it.
+- `allowNoBoard()` was not added: More Foods keeps the control board on its kitchen machines and no other consumer needs it.
 - A firebox or crank machine no longer exposes energy.
 
 #### Energy and transfer
@@ -604,7 +619,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 
 On Fabric, Team Reborn Energy is bundled inside the Workshop Core jar (3.0.0 on 1.20.1, 4.1.0 on 1.21.1, 5.0.0 on 26.x) and `fabric.mod.json` depends on it, as Simple Machines does. Consumers do not need to add it unless they call its API themselves.
 
-Fuel: `Fuels.isFuel(level, stack)`, `Fuels.burnTime(ServerLevel, stack, blockEntity)` and `Fuels.consume(stack)` work on every version. On 26.3 they read the `cooking_fuel` item component.
+Fuel: `Fuels.isFuel(level, stack)`, `Fuels.burnTime(ServerLevel, stack, blockEntity)`, `Fuels.isSolid(level, stack)` (fuel that is not a bucket and leaves no remainder), `Fuels.hasRemainder(stack)` and `Fuels.consume(stack)` work on every version, from Simple Machines' sources: the `cooking_fuel` item component on 26.3, level fuel values on 1.21.2 to 26.2 (NeoForge's burn time, which reads its data map), NeoForge and Forge burn times on 1.21.1 and 1.20.1, and Fabric's `FuelRegistry` there.
 
 ## Version differences
 
@@ -645,7 +660,7 @@ Everything in the 1.21.1 list applies, with these further differences:
 - On 1.21.1 (Fabric and NeoForge) and 1.20.1 Fabric, custom sky gradients render much darker than on 26.x. The purple test gradient looks nearly black.
 - Connected textures are only checked in game on 26.1.2. The other eight targets compile against each version's model API but have not been run yet.
 - 0.7.0 and earlier Forge 1.20.1 jars have no `pack.mcmeta`, so Forge logs "Missing metadata in pack mod:workshopcore" and skips the mod's resources, which also hides the screwdriver model. Fixed in 0.8.0; `check-jars.sh` now checks for it.
-- Machines: alpha.1 was run in game on 26.1.2 NeoForge and Fabric and 1.20.1 Forge. alpha.2 (machine block entity, ProcessMachine, upgrades, voltage, ownership, height 2) is only compile checked.
+- Machines: alpha.2 was run in game on 26.1.2 NeoForge (full set), 26.1.2 Fabric (core subset) and 1.20.1 Forge (assembly and mined item). alpha.3 additions (fuel drives, result slots, panels on the item, private crank and screwdriver, redstone mode, particles, keepEnergyOnDisassemble, core item extras, loot changes) are only compile checked. 1.21.1, 26.2 and 26.3 machines have not been run.
 - The 0.6.1 Forge 1.20.1 jar is missing the mixin refmap reference and fails on a production client. Fixed in 0.7.0; bundle 0.7.0 or later on Forge 1.20.1.
 - The 1.20.1 Forge dedicated server is verified. A production 1.20.1 Forge client has not been tested yet.
 
@@ -655,22 +670,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.2`
+- Version: the library version, for example `1.0.0-alpha.3`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.2`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.3`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.3`
 
-1.0.0-alpha.2 is built for all ten targets. It changes the alpha.1 machine API (see "Migrating from alpha.1b"), so start the range at `1.0.0-alpha.2` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.3 is built for all ten targets. It changes the alpha.2 machine API (see "Migrating from alpha.2"), so start the range at `1.0.0-alpha.3` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -686,8 +701,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.2")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.2")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.3")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.3")
 }
 ```
 
@@ -701,8 +716,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.2,2.0)")
-            prefer("1.0.0-alpha.2")
+            strictly("[1.0.0-alpha.3,2.0)")
+            prefer("1.0.0-alpha.3")
         }
     })
 }
@@ -710,4 +725,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.2`: Maven orders `1.0.0-alpha.2` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.3`: Maven orders `1.0.0-alpha.3` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.

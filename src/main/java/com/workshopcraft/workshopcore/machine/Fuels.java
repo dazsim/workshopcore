@@ -5,7 +5,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-/** Furnace fuel values on every version and loader. */
+/**
+ * Furnace fuel on every version and loader, from the same sources as Simple Machines: the item's cooking_fuel
+ * component on 26.3, level fuel values on 1.21.2 to 26.2 (NeoForge's burn time, which reads its data map), the
+ * NeoForge or Forge burn time on 1.21.1 and 1.20.1, and Fabric's FuelRegistry there.
+ */
 public final class Fuels {
     private Fuels() {
     }
@@ -47,8 +51,28 @@ public final class Fuels {
         *///?} else if !fabric {
         /*return stack.getBurnTime(net.minecraft.world.item.crafting.RecipeType.SMELTING);
         *///?} else {
-        /*final Integer t = net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity.getFuel().get(stack.getItem());
+        /*final Integer t = net.fabricmc.fabric.api.registry.FuelRegistry.INSTANCE.get(stack.getItem());
         return t == null ? 0 : t;
+        *///?}
+    }
+
+    /** Furnace fuel that is not a bucket and leaves nothing behind, as Simple Machines' generator takes. */
+    public static boolean isSolid(Level level, ItemStack stack) {
+        if (stack.isEmpty() || stack.getItem() instanceof net.minecraft.world.item.BucketItem || hasRemainder(stack)) return false;
+        return isFuel(level, stack);
+    }
+
+    /** True if using up stack leaves an item behind, e.g. an empty bucket. */
+    public static boolean hasRemainder(ItemStack stack) {
+        //? if >=26.1 && neoforge {
+        final var r = stack.getCraftingRemainder();
+        return r != null && !r.create().isEmpty();
+        //?} else if >=26.1 {
+        /*return stack.getItem().getCraftingRemainder() != null;
+        *///?} else if fabric {
+        /*return stack.getItem().getCraftingRemainingItem() != null;
+        *///?} else {
+        /*return stack.hasCraftingRemainingItem();
         *///?}
     }
 

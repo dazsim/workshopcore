@@ -12,6 +12,7 @@ final class Parts {
     Identifier worktop;
     Identifier panels;
     Identifier looseUpgrade;
+    int energy;
     final List<Identifier> upgrades = new ArrayList<>();
 
     static Parts of(ChassisBlockEntity be) {
@@ -22,6 +23,7 @@ final class Parts {
         p.worktop = be.worktop;
         p.panels = be.panels;
         p.looseUpgrade = be.looseUpgrade;
+        p.energy = be.energy;
         p.upgrades.addAll(be.upgrades);
         return p;
     }
@@ -33,6 +35,7 @@ final class Parts {
         be.worktop = worktop;
         be.panels = panels;
         be.looseUpgrade = looseUpgrade;
+        be.energy = energy;
         be.upgrades.clear();
         be.upgrades.addAll(upgrades);
     }

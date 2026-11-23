@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Parts on a {@link ChassisBlock}, saved in Simple Machines' layout: worktop, upgrades (comma separated ids),
- * loose_upgrade, plus Core's core, board, drive and wc_layout. Panels live in the block state. Synced to clients.
+ * loose_upgrade, plus Core's core, board, drive, energy (only with keepEnergyOnDisassemble) and wc_layout. Panels live in the block state. Synced to clients.
  */
 public class ChassisBlockEntity extends CompatBlockEntity {
     Identifier core;
@@ -30,6 +30,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
     Identifier worktop;
     Identifier panels;
     Identifier looseUpgrade;
+    int energy;
     final List<Identifier> upgrades = new ArrayList<>();
     private CompoundTag extra = new CompoundTag();
 
@@ -71,13 +72,23 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         return looseUpgrade;
     }
 
+    /** Energy kept from a disassembled machine whose core keeps it, else 0. */
+    public int energy() {
+        return energy;
+    }
+
     /** Free data for {@link MachineExtras}, saved as "extra". */
     public CompoundTag extraData() {
         return extra;
     }
 
+    public void clearExtraData() {
+        extra = new CompoundTag();
+    }
+
     void clearParts() {
         core = board = drive = worktop = panels = looseUpgrade = null;
+        energy = 0;
         upgrades.clear();
     }
 
@@ -101,6 +112,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         looseUpgrade = Layout.id(in.getStringOr("loose_upgrade", ""), ns);
         upgrades.clear();
         upgrades.addAll(Layout.ids(in.getStringOr("upgrades", ""), ns));
+        energy = in.getIntOr("energy", 0);
         extra = in.read("extra", CompoundTag.CODEC).map(CompoundTag::copy).orElseGet(CompoundTag::new);
     }
 
@@ -114,6 +126,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         out.putString("core", Layout.str(core));
         out.putString("board", Layout.str(board));
         out.putString("drive", Layout.str(drive));
+        if (energy > 0) out.putInt("energy", energy);
         if (!extra.isEmpty()) out.store("extra", CompoundTag.CODEC, extra);
     }
 

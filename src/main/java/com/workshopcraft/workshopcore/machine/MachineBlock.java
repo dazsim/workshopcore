@@ -68,6 +68,7 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
     private final int height;
     private final boolean owned;
     private final boolean menuFirst;
+    private final boolean particles;
     private final List<MachineInteraction> interactions;
 
     protected MachineBlock(Builder b, Properties properties) {
@@ -83,6 +84,7 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
         this.height = b.height;
         this.owned = b.owned;
         this.menuFirst = b.menuFirst;
+        this.particles = b.particles;
         this.interactions = List.copyOf(b.interactions);
         BlockState s = stateDefinition.any().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH).setValue(LIT, false);
         if (tierProperty != null) s = s.setValue(tierProperty, tierProperty.getPossibleValues().get(0));
@@ -102,6 +104,22 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
             //?}
         }
         return light > 0 ? properties.lightLevel(s -> s.getValue(BlockStateProperties.LIT) ? light : 0) : properties;
+    }
+
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, net.minecraft.util.RandomSource random) {
+        if (!particles || isUpper(state) || !state.getValue(LIT)) return;
+        final double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
+        if (random.nextDouble() < 0.1) {
+            level.playLocalSound(x, y, z, net.minecraft.sounds.SoundEvents.FURNACE_FIRE_CRACKLE, net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, 1.0f, false);
+        }
+        final Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+        final double side = random.nextDouble() * 0.6 - 0.3;
+        final double dx = facing.getAxis() == Direction.Axis.X ? facing.getStepX() * 0.52 : side;
+        final double dz = facing.getAxis() == Direction.Axis.Z ? facing.getStepZ() * 0.52 : side;
+        final double dy = random.nextDouble() * 6.0 / 16.0;
+        level.addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE, x + dx, y + dy, z + dz, 0.0, 0.0, 0.0);
+        level.addParticle(net.minecraft.core.particles.ParticleTypes.FLAME, x + dx, y + dy, z + dz, 0.0, 0.0, 0.0);
     }
 
     public static Builder builder(Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> type) {
@@ -186,6 +204,19 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
     /** The position of the block entity half. */
     public BlockPos base(BlockState state, BlockPos pos) {
         return isUpper(state) ? pos.below() : pos;
+    }
+
+    /**
+     * The loot tool for state as vanilla decides drops: null unless it requires the correct tool, else "pickaxe",
+     * "axe", "shovel" or "hoe" from its mineable tag. Tags must be loaded (data generation or a running server).
+     */
+    public static String lootTool(BlockState state) {
+        if (!state.requiresCorrectToolForDrops()) return null;
+        if (state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)) return "pickaxe";
+        if (state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_AXE)) return "axe";
+        if (state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_SHOVEL)) return "shovel";
+        if (state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_HOE)) return "hoe";
+        return null;
     }
 
     /** True if a 2-high machine at pos has room for its upper half: inside the build height and replaceable. */
@@ -384,6 +415,10 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
         if (player.isShiftKeyDown()) {
             if (!menuFirst || !m.canOpen(player)) for (MachineInteraction i : interactions) if (i.sneakEmptyHand(m, player)) return InteractionResult.SUCCESS;
         } else if (m.drive().handlesEmptyHand()) {
+            if (!m.canOpen(player)) {
+                Players.overlay(player, Component.translatable("message.workshopcore.machine.locked"));
+                return InteractionResult.SUCCESS;
+            }
             if (!m.crank(player)) Players.overlay(player, Component.translatable("message.workshopcore.machine.wound"));
             return InteractionResult.SUCCESS;
         }
@@ -415,6 +450,7 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
         private int height = 1;
         private boolean owned;
         private boolean menuFirst;
+        private boolean particles;
 
         private Builder(Supplier<? extends BlockEntityType<? extends MachineBlockEntity>> type) {
             this.type = type;
@@ -479,6 +515,12 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
         /** Sneak + empty hand opens the menu before the machine's own sneak actions. */
         public Builder menuFirst() {
             this.menuFirst = true;
+            return this;
+        }
+
+        /** Furnace flame, smoke and crackle on the front while lit (Simple Machines' standalone machines). Off by default, as on chassis machines. */
+        public Builder particles() {
+            this.particles = true;
             return this;
         }
 

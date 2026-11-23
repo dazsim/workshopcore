@@ -3,7 +3,7 @@ package com.workshopcraft.workshopcore.machine;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
-/** What powers a machine. Built in: {@link Drives#CRANK}, {@link Drives#FUEL}, {@link Drives#ENERGY}. Register yours with {@link Drives#register}. */
+/** What powers a machine. Built in: {@link Drives#CRANK}, {@link Drives#FUEL}, {@link Drives#ENERGY}; more fuel drives with {@link FuelDrive#builder()}. Register yours with {@link Drives#register}. */
 public interface Drive {
     /** One work step costing cost FE (energy drives). Return true if the step may run. Server side only. */
     boolean tryStep(MachineBlockEntity machine, int cost);
@@ -30,6 +30,15 @@ public interface Drive {
 
     /** Empty hand use. Return false if nothing happened, e.g. the crank is fully wound. */
     default boolean crank(MachineBlockEntity machine, Player player) {
+        return false;
+    }
+
+    /** Called once per machine tick after the work steps; worked is true if any step ran. */
+    default void tick(MachineBlockEntity machine, boolean worked) {
+    }
+
+    /** True to keep the machine lit without work, e.g. fuel that burns on once lit. */
+    default boolean lit(MachineBlockEntity machine) {
         return false;
     }
 
