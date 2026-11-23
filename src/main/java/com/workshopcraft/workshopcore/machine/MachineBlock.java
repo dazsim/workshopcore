@@ -94,6 +94,13 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
     private static Properties pending(Builder b, Properties properties) {
         PENDING.set(b);
         final int light = b.light;
+        if (b.height > 1) {
+            //? if >=26.3 {
+            /*properties = properties.pushReaction(net.minecraft.world.level.material.PushReaction.IMMOVEABLE);
+            *///?} else {
+            properties = properties.pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK);
+            //?}
+        }
         return light > 0 ? properties.lightLevel(s -> s.getValue(BlockStateProperties.LIT) ? light : 0) : properties;
     }
 
@@ -181,6 +188,16 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
         return isUpper(state) ? pos.below() : pos;
     }
 
+    /** True if a 2-high machine at pos has room for its upper half: inside the build height and replaceable. */
+    public static boolean roomAbove(Level level, BlockPos pos) {
+        //? if >=1.21.2 {
+        final int maxY = level.getMaxY();
+        //?} else {
+        /*final int maxY = level.getMaxBuildHeight() - 1;
+        *///?}
+        return pos.getY() < maxY && level.getBlockState(pos.above()).canBeReplaced();
+    }
+
     /** Puts the upper half above a placed lower half. */
     public void placeUpper(Level level, BlockPos pos, BlockState lower) {
         if (height > 1) level.setBlock(pos.above(), lower.setValue(HALF, DoubleBlockHalf.UPPER), Block.UPDATE_ALL);
@@ -218,7 +235,15 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        if (height > 1 && !ctx.getLevel().getBlockState(ctx.getClickedPos().above()).canBeReplaced(ctx)) return null;
+        if (height > 1) {
+            final BlockPos pos = ctx.getClickedPos();
+            //? if >=1.21.2 {
+            final int maxY = ctx.getLevel().getMaxY();
+            //?} else {
+            /*final int maxY = ctx.getLevel().getMaxBuildHeight() - 1;
+            *///?}
+            if (pos.getY() >= maxY || !ctx.getLevel().getBlockState(pos.above()).canBeReplaced(ctx)) return null;
+        }
         return defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, ctx.getHorizontalDirection().getOpposite());
     }
 
@@ -246,6 +271,31 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
         return super.updateShape(state, dir, neighbor, level, pos, neighborPos);
     }
     *///?}
+
+    //? if >=1.20.3 {
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        breakLowerFromUpper(level, pos, state, player);
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+    //?} else {
+    /*@Override
+    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        breakLowerFromUpper(level, pos, state, player);
+        super.playerWillDestroy(level, pos, state, player);
+    }
+    *///?}
+
+    /** Breaking the upper half breaks the lower one as the player would: its loot with the player's tool, none in creative. */
+    private void breakLowerFromUpper(Level level, BlockPos pos, BlockState state, Player player) {
+        if (level.isClientSide() || !isUpper(state)) return;
+        final BlockPos low = pos.below();
+        final BlockState lower = level.getBlockState(low);
+        if (!lower.is(this) || isUpper(lower)) return;
+        if (!player.isCreative()) Block.dropResources(lower, level, low, level.getBlockEntity(low), player, player.getMainHandItem());
+        level.setBlock(low, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+        level.levelEvent(player, 2001, low, Block.getId(lower));
+    }
 
     private boolean halfGone(BlockState state, Direction dir, BlockState neighbor) {
         if (height < 2 || dir.getAxis() != Direction.Axis.Y || !state.hasProperty(HALF)) return false;

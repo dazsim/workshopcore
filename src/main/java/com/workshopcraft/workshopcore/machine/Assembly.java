@@ -219,7 +219,7 @@ public final class Assembly {
     private static boolean finish(BlockState state, Level level, BlockPos pos, ChassisBlockEntity be, Player player) {
         final MachineCore core = core(be.core);
         if (core == null || !(state.getBlock() instanceof ChassisBlock chassis)) return false;
-        if (core.machine() instanceof MachineBlock tall && tall.height() > 1 && !level.getBlockState(pos.above()).canBeReplaced()) {
+        if (core.machine() instanceof MachineBlock tall && tall.height() > 1 && !MachineBlock.roomAbove(level, pos)) {
             Players.overlay(player, Component.translatable(MSG + "needs_space"));
             return false;
         }
