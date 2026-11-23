@@ -64,6 +64,7 @@ public abstract class WorkBlockEntity extends CompatContainerBlockEntity impleme
     private int outputs;
     private int pushTimer;
     private Identifier worktop;
+    private Identifier panels;
     private Identifier board;
     private Identifier drive;
     private final List<Identifier> upgrades = new ArrayList<>();
@@ -163,6 +164,13 @@ public abstract class WorkBlockEntity extends CompatContainerBlockEntity impleme
         return getBlockState().getBlock() instanceof MachineBlock mb ? mb.defaultWorktop() : null;
     }
 
+    /** The panels item fitted, falling back to the registered panels for the block's finish. */
+    public Identifier panels() {
+        if (panels != null) return panels;
+        final String finish = panel();
+        return Finishes.NONE.equals(finish) ? null : Finishes.panels(finish);
+    }
+
     public Identifier board() {
         return board;
     }
@@ -239,6 +247,7 @@ public abstract class WorkBlockEntity extends CompatContainerBlockEntity impleme
     /** Copies the parts from a finished chassis. Called by {@link Assembly}. */
     void fromChassis(Parts c) {
         worktop = c.worktop;
+        panels = c.panels;
         board = c.board;
         drive = c.drive;
         upgrades.clear();
@@ -253,6 +262,7 @@ public abstract class WorkBlockEntity extends CompatContainerBlockEntity impleme
         c.core = Assembly.coreItem(core());
         c.board = board != null ? board : CoreParts.CONTROL_BOARD.id();
         c.drive = drive;
+        c.panels = panels();
         c.upgrades.addAll(upgrades);
         return c;
     }
@@ -396,6 +406,7 @@ public abstract class WorkBlockEntity extends CompatContainerBlockEntity impleme
         items = NonNullList.withSize(slots.length, ItemStack.EMPTY);
         ItemContainers.loadAllItems(in, items);
         worktop = Layout.id(in.getStringOr("worktop", ""), ns);
+        panels = Layout.id(in.getStringOr("panels", ""), ns);
         board = Layout.id(in.getStringOr("board", ""), ns);
         drive = Layout.id(in.getStringOr("drive", ""), ns);
         upgrades.clear();
@@ -417,6 +428,7 @@ public abstract class WorkBlockEntity extends CompatContainerBlockEntity impleme
         out.putInt("progress", progress);
         out.putInt("total", total);
         out.putString("worktop", Layout.str(worktop));
+        out.putString("panels", Layout.str(panels));
         out.putString("upgrades", Layout.join(upgrades));
         out.putString("drive", Layout.str(drive));
         out.putString("board", Layout.str(board));

@@ -10,6 +10,7 @@ final class Parts {
     Identifier board;
     Identifier drive;
     Identifier worktop;
+    Identifier panels;
     Identifier looseUpgrade;
     final List<Identifier> upgrades = new ArrayList<>();
 
@@ -19,6 +20,7 @@ final class Parts {
         p.board = be.board;
         p.drive = be.drive;
         p.worktop = be.worktop;
+        p.panels = be.panels;
         p.looseUpgrade = be.looseUpgrade;
         p.upgrades.addAll(be.upgrades);
         return p;
@@ -29,6 +31,7 @@ final class Parts {
         be.board = board;
         be.drive = drive;
         be.worktop = worktop;
+        be.panels = panels;
         be.looseUpgrade = looseUpgrade;
         be.upgrades.clear();
         be.upgrades.addAll(upgrades);

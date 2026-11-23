@@ -14,6 +14,8 @@ import net.minecraft.world.item.ItemStack;
 /** Power part registry by item id, plus Core's own five parts (registered as items only when a mod requests them). */
 public final class PowerParts {
     public static final TagKey<Item> TAG = TagKey.create(Registries.ITEM, Ids.of(WorkshopCore.MOD_ID, "power_parts"));
+    /** Fuel-burning power parts, #workshopcore:drives/fuel. Core adds its engine; mods add their own fireboxes. */
+    public static final TagKey<Item> FUEL_DRIVES = TagKey.create(Registries.ITEM, Ids.of(WorkshopCore.MOD_ID, "drives/fuel"));
 
     public static final PowerPart COUPLING_LV = PowerPart.builder(Ids.of(WorkshopCore.MOD_ID, "power_coupling_lv"))
             .drive(Drives.ENERGY).voltage(Voltage.LV).intake(Voltage.LV.rate()).build();

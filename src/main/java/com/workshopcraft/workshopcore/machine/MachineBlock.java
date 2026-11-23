@@ -98,6 +98,11 @@ public class MachineBlock extends CompatEntityBlock {
         return tiers.isEmpty() ? ChassisTier.BASIC : tiers.get(0);
     }
 
+    /** Whether this machine can show a finish. */
+    public boolean acceptsPanel(String finish) {
+        return panelProperty != null ? panelProperty.allows(finish) : onlyPanel.equals(finish);
+    }
+
     /** The panel finish for a state, or "none". */
     public String panel(BlockState state) {
         return panelProperty != null && state.hasProperty(panelProperty) ? state.getValue(panelProperty) : onlyPanel;

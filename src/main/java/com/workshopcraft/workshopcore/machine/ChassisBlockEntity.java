@@ -28,6 +28,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
     Identifier board;
     Identifier drive;
     Identifier worktop;
+    Identifier panels;
     Identifier looseUpgrade;
     final List<Identifier> upgrades = new ArrayList<>();
 
@@ -48,6 +49,11 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         return drive;
     }
 
+    /** The panels item fitted, or null. */
+    public Identifier panels() {
+        return panels;
+    }
+
     public Identifier worktop() {
         return worktop;
     }
@@ -65,7 +71,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
     }
 
     void clearParts() {
-        core = board = drive = worktop = looseUpgrade = null;
+        core = board = drive = worktop = panels = looseUpgrade = null;
         upgrades.clear();
     }
 
@@ -85,6 +91,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
         board = Layout.id(in.getStringOr("board", ""), ns);
         drive = Layout.id(in.getStringOr("drive", ""), ns);
         worktop = Layout.id(in.getStringOr("worktop", ""), ns);
+        panels = Layout.id(in.getStringOr("panels", ""), ns);
         looseUpgrade = Layout.id(in.getStringOr("loose_upgrade", ""), ns);
         upgrades.clear();
         upgrades.addAll(Layout.ids(in.getStringOr("upgrades", ""), ns));
@@ -94,6 +101,7 @@ public class ChassisBlockEntity extends CompatBlockEntity {
     protected void saveAdditional(ValueOutput out) {
         out.putInt(Layout.KEY, Layout.CURRENT);
         out.putString("worktop", Layout.str(worktop));
+        out.putString("panels", Layout.str(panels));
         out.putString("upgrades", Layout.join(upgrades));
         out.putString("loose_upgrade", Layout.str(looseUpgrade));
         out.putString("core", Layout.str(core));

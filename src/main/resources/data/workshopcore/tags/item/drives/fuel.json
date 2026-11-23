@@ -1,0 +1,6 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "workshopcore:engine", "required": false }
+  ]
+}

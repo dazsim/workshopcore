@@ -127,6 +127,10 @@ public final class Assembly {
             case FRAME -> {
                 final MachineCore c = core(stack);
                 if (c != null) {
+                    if (chassis.coreProperty() != null && !chassis.coreProperty().allows(c.name())) {
+                        Players.overlay(player, Component.translatable(MSG + "core_refused"));
+                        return true;
+                    }
                     be.core = id;
                     next = withName(state, chassis.coreProperty(), c.name());
                 }
@@ -155,6 +159,11 @@ public final class Assembly {
                         Players.overlay(player, Component.translatable(MSG + "loose"));
                         return true;
                     }
+                    if (!acceptsFinish(chassis, core, finish)) {
+                        Players.overlay(player, Component.translatable(MSG + "finish_refused"));
+                        return true;
+                    }
+                    be.panels = id;
                     next = withName(state, chassis.panelProperty(), finish);
                 } else if (stack.is(WORKTOPS) && allowsNoPanel(core) && be.looseUpgrade == null) {
                     be.worktop = id;
@@ -237,12 +246,13 @@ public final class Assembly {
             case WORKTOP_LOOSE -> {
                 part = be.worktop;
                 be.worktop = null;
-                final boolean panelled = chassis.panelProperty() != null && !Finishes.NONE.equals(state.getValue(chassis.panelProperty()));
+                final boolean panelled = be.panels != null || chassis.panelProperty() != null && !Finishes.NONE.equals(state.getValue(chassis.panelProperty()));
                 next = state.setValue(ChassisBlock.STEP, (panelled ? ChassisStage.PANELS_FIXED : ChassisStage.POWER_FIXED).step());
             }
             case PANELS_LOOSE, PANELS_FIXED -> {
                 final String finish = chassis.panelProperty() != null ? state.getValue(chassis.panelProperty()) : Finishes.NONE;
-                part = Finishes.panels(finish);
+                part = be.panels != null ? be.panels : Finishes.panels(finish);
+                be.panels = null;
                 next = withName(state, chassis.panelProperty(), Finishes.NONE).setValue(ChassisBlock.STEP, ChassisStage.POWER_FIXED.step());
             }
             case POWER_FIXED -> {
@@ -296,7 +306,7 @@ public final class Assembly {
                 .setValue(BlockStateProperties.HORIZONTAL_FACING, old.getValue(BlockStateProperties.HORIZONTAL_FACING));
         next = withName(next, chassis.coreProperty(), core.name());
         next = withName(next, chassis.panelProperty(), panel);
-        final boolean panelled = !Finishes.NONE.equals(panel);
+        final boolean panelled = parts.panels != null || !Finishes.NONE.equals(panel);
         next = next.setValue(ChassisBlock.STEP, (panelled ? ChassisStage.PANELS_FIXED : ChassisStage.POWER_FIXED).step());
         level.setBlock(pos, next, Block.UPDATE_ALL);
         if (level.getBlockEntity(pos) instanceof ChassisBlockEntity be) {
@@ -317,7 +327,8 @@ public final class Assembly {
         if (stage.step() >= ChassisStage.BOARD_LOOSE.step()) add(out, board(be));
         add(out, be.drive);
         for (Identifier u : be.upgrades()) add(out, u);
-        if (state.getBlock() instanceof ChassisBlock c && c.panelProperty() != null) add(out, Finishes.panels(state.getValue(c.panelProperty())));
+        if (be.panels != null) add(out, be.panels);
+        else if (state.getBlock() instanceof ChassisBlock c && c.panelProperty() != null) add(out, Finishes.panels(state.getValue(c.panelProperty())));
         add(out, be.worktop);
         return out;
     }
@@ -347,6 +358,11 @@ public final class Assembly {
             if (u != null) out.add(u);
         }
         return out;
+    }
+
+    private static boolean acceptsFinish(ChassisBlock chassis, MachineCore core, String finish) {
+        if (Finishes.NONE.equals(finish) || chassis.panelProperty() == null || !chassis.panelProperty().allows(finish)) return false;
+        return core == null || !(core.machine() instanceof MachineBlock mb) || mb.acceptsPanel(finish);
     }
 
     private static boolean allowsNoPanel(MachineCore core) {
