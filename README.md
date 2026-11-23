@@ -636,7 +636,7 @@ Everything in the 1.21.1 list applies, with these further differences:
 - `KeepToolRecipe` uses the 1.20.1 serializer shape (`fromJson` / `fromNetwork` / `toNetwork`, `CraftingContainer`, `RegistryAccess`) and carries the recipe id on the recipe.
 - `Screwdrivers.alias` on Forge remaps through `MissingMappingsEvent`. `Screwdrivers.convert` copies count and NBT onto a new stack rather than calling `transmuteCopy`. Gear wear calls `ItemStack.hurtAndBreak` with `broadcastBreakEvent`.
 - Datapack paths are the 1.20.1 names: `data/*/recipes`, `data/*/advancements`, `data/*/tags/items`, `data/*/tags/blocks`. Item model definitions under `assets/*/items/` are not used; the handheld model stays at `assets/workshopcore/models/item/screwdriver.json`. The screwdriver recipe uses `{ "tag": "c:iron_ingots" }` on Fabric and `{ "tag": "forge:ingots/iron" }` on Forge. The Fabric tag is shipped with `minecraft:iron_ingot` and optional pointers at `#forge:ingots/iron` and `#c:ingots/iron`.
-- Machines: Forge exposes items and energy through `WorkBlockEntity.getCapability` (cached in `ForgeMachines.Caps`) and does not need `Machines.expose`. Stack matching uses `isSameItemSameTags`.
+- Machines: Forge exposes items and energy through `MachineBlockEntity.getCapability` (cached in `ForgeMachines.Caps`) and does not need `Machines.expose`. Stack matching uses `isSameItemSameTags`.
 - Use `Ids.of(namespace, path)` instead of `Identifier.fromNamespaceAndPath` if you need a version-safe constructor. On 1.20.1 that helper uses `new ResourceLocation` (the static factory is a later Mojang method; Forge 47.4 backports it, Fabric does not). `FileToIdConverter` is also missing on Fabric 1.20.1, so Workshop Core ships a small copy for datapack scans.
 
 ### Known gaps
@@ -645,7 +645,7 @@ Everything in the 1.21.1 list applies, with these further differences:
 - On 1.21.1 (Fabric and NeoForge) and 1.20.1 Fabric, custom sky gradients render much darker than on 26.x. The purple test gradient looks nearly black.
 - Connected textures are only checked in game on 26.1.2. The other eight targets compile against each version's model API but have not been run yet.
 - 0.7.0 and earlier Forge 1.20.1 jars have no `pack.mcmeta`, so Forge logs "Missing metadata in pack mod:workshopcore" and skips the mod's resources, which also hides the screwdriver model. Fixed in 0.8.0; `check-jars.sh` now checks for it.
-- Machines are only compile checked. Nothing in `machine` has been run in game yet.
+- Machines: alpha.1 was run in game on 26.1.2 NeoForge and Fabric and 1.20.1 Forge. alpha.2 (machine block entity, ProcessMachine, upgrades, voltage, ownership, height 2) is only compile checked.
 - The 0.6.1 Forge 1.20.1 jar is missing the mixin refmap reference and fails on a production client. Fixed in 0.7.0; bundle 0.7.0 or later on Forge 1.20.1.
 - The 1.20.1 Forge dedicated server is verified. A production 1.20.1 Forge client has not been tested yet.
 
@@ -655,22 +655,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.1`
+- Version: the library version, for example `1.0.0-alpha.2`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.1`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.1`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.2`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.2`
 
-1.0.0-alpha.1 is built for all ten targets. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.2 is built for all ten targets. It changes the alpha.1 machine API (see "Migrating from alpha.1b"), so start the range at `1.0.0-alpha.2` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -686,8 +686,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.1")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.1")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.2")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.2")
 }
 ```
 
@@ -701,8 +701,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.1,2.0)")
-            prefer("1.0.0-alpha.1")
+            strictly("[1.0.0-alpha.2,2.0)")
+            prefer("1.0.0-alpha.2")
         }
     })
 }
@@ -710,4 +710,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.1`: Maven orders `1.0.0-alpha.1` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.2`: Maven orders `1.0.0-alpha.2` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
