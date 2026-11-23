@@ -82,6 +82,9 @@ tasks {
                 "data/*/tags/item/**", "data/*/tags/block/**")
         }
         exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
+        if (!modern && sc.current.parsed >= "1.21") {
+            filesMatching("data/*/recipe/**") { filter(Recipes121::class.java) }
+        }
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 

@@ -69,6 +69,9 @@ tasks {
         filesMatching("META-INF/neoforge.mods.toml") { expand(props) }
         exclude("fabric.mod.json", "META-INF/mods.toml", "workshopcore.accesswidener", "resourcepacks/**")
         if (modern) exclude("workshopcore.mixins.json")
+        if (!modern && sc.current.parsed >= "1.21") {
+            filesMatching("data/*/recipe/**") { filter(Recipes121::class.java) }
+        }
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 
