@@ -6,6 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.workshopcraft.workshopcore.CoreFeatures;
 import com.workshopcraft.workshopcore.Ids;
 import com.workshopcraft.workshopcore.WorkshopCore;
+import com.workshopcraft.workshopcore.machine.CoreFluids;
 import com.workshopcraft.workshopcore.machine.internal.CoreComponents;
 import com.workshopcraft.workshopcore.machine.internal.CoreContent;
 import com.workshopcraft.workshopcore.machine.internal.FeatureState;
@@ -45,6 +46,10 @@ final class NeoFeatures {
                 ids.add(String.valueOf(v));
             }
             FeatureState.requireIds(info.getModId(), ids);
+        }
+        if (FeatureState.requested(CoreFeatures.MILK)) {
+            net.neoforged.neoforge.common.NeoForgeMod.enableMilkFluid();
+            CoreFluids.bind(() -> net.neoforged.neoforge.common.NeoForgeMod.MILK.get());
         }
         modBus.addListener((RegisterEvent e) -> {
             e.register(Registries.DATA_COMPONENT_TYPE, h -> CoreComponents.register(h::register));

@@ -100,13 +100,26 @@ public final class FluidTanks {
         final ItemStack held = player.getItemInHand(hand);
         if (held.isEmpty() || access == null) return false;
         final boolean water = isWaterBottle(held);
-        final Fluid inBucket = water || held.is(Items.BUCKET) || held.is(Items.GLASS_BOTTLE) ? null : Transfer.itemFluid.of(held);
+        final boolean milkBottle = CoreFluids.isMilkBottle(held);
+        Fluid inBucket = water || milkBottle || held.is(Items.BUCKET) || held.is(Items.GLASS_BOTTLE) ? null : Transfer.itemFluid.of(held);
+        if (inBucket == null && CoreFluids.present() && held.is(Items.MILK_BUCKET)) inBucket = CoreFluids.milk();
         final boolean bucketOf = inBucket != null && inBucket != Fluids.EMPTY && held.getItem() == inBucket.getBucket();
-        if (!water && !bucketOf && !held.is(Items.BUCKET) && !held.is(Items.GLASS_BOTTLE)) return false;
-        if (level.isClientSide()) return water ? accepts(access, Fluids.WATER) : bucketOf ? accepts(access, inBucket) : gives(access, held.is(Items.GLASS_BOTTLE));
+        if (!water && !milkBottle && !bucketOf && !held.is(Items.BUCKET) && !held.is(Items.GLASS_BOTTLE)) return false;
+        if (level.isClientSide()) {
+            if (water) return accepts(access, Fluids.WATER);
+            if (milkBottle) return CoreFluids.present() && accepts(access, CoreFluids.milk());
+            if (bucketOf) return accepts(access, inBucket);
+            if (held.is(Items.GLASS_BOTTLE)) return gives(access, true) || CoreFluids.milkBottle() != null && givesMilk(access);
+            return gives(access, false);
+        }
         if (water) {
             if (access.fill(Fluids.WATER, BOTTLE, true) != BOTTLE) return false;
             access.fill(Fluids.WATER, BOTTLE, false);
+            return done(level, pos, player, hand, held, new ItemStack(Items.GLASS_BOTTLE), access, SoundEvents.BOTTLE_EMPTY);
+        }
+        if (milkBottle) {
+            if (!CoreFluids.present() || access.fill(CoreFluids.milk(), BOTTLE, true) != BOTTLE) return false;
+            access.fill(CoreFluids.milk(), BOTTLE, false);
             return done(level, pos, player, hand, held, new ItemStack(Items.GLASS_BOTTLE), access, SoundEvents.BOTTLE_EMPTY);
         }
         if (bucketOf) {
@@ -115,9 +128,16 @@ public final class FluidTanks {
             return done(level, pos, player, hand, held, new ItemStack(Items.BUCKET), access, SoundEvents.BUCKET_EMPTY);
         }
         if (held.is(Items.GLASS_BOTTLE)) {
-            if (access.drain(Fluids.WATER, BOTTLE, true) != BOTTLE) return false;
-            access.drain(Fluids.WATER, BOTTLE, false);
-            return done(level, pos, player, hand, held, waterBottle(), access, SoundEvents.BOTTLE_FILL);
+            if (access.drain(Fluids.WATER, BOTTLE, true) == BOTTLE) {
+                access.drain(Fluids.WATER, BOTTLE, false);
+                return done(level, pos, player, hand, held, waterBottle(), access, SoundEvents.BOTTLE_FILL);
+            }
+            final Item bottle = CoreFluids.milkBottle();
+            if (bottle != null && CoreFluids.present() && access.drain(CoreFluids.milk(), BOTTLE, true) == BOTTLE) {
+                access.drain(CoreFluids.milk(), BOTTLE, false);
+                return done(level, pos, player, hand, held, new ItemStack(bottle), access, SoundEvents.BOTTLE_FILL);
+            }
+            return false;
         }
         final Fluid f = access.drainable();
         final Item bucket = f == Fluids.EMPTY ? Items.AIR : f.getBucket();
@@ -153,9 +173,19 @@ public final class FluidTanks {
     /** True if stack is a bucket or bottle {@link #useItem} would try to fill or empty. */
     public static boolean isContainer(ItemStack held) {
         if (held.isEmpty()) return false;
-        if (isWaterBottle(held) || held.is(Items.BUCKET) || held.is(Items.GLASS_BOTTLE)) return true;
+        if (isWaterBottle(held) || CoreFluids.isMilkBottle(held) || held.is(Items.BUCKET) || held.is(Items.GLASS_BOTTLE)) return true;
+        if (CoreFluids.present() && held.is(Items.MILK_BUCKET)) return true;
         final Fluid inBucket = Transfer.itemFluid.of(held);
         return inBucket != null && inBucket != Fluids.EMPTY && held.getItem() == inBucket.getBucket();
+    }
+
+    /** Client-safe guess: some tank may give milk into a milk bottle. */
+    public static boolean givesMilk(FluidAccess access) {
+        if (!CoreFluids.present()) return false;
+        for (int i = 0; i < access.tanks(); i++) {
+            if (access.drains(i) && CoreFluids.isMilk(access.fluid(i))) return true;
+        }
+        return false;
     }
 
     public static boolean isWaterBottle(ItemStack stack) {

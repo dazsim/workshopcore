@@ -67,6 +67,13 @@ public final class FeatureState {
         return frozen;
     }
 
+    /** True if some mod has already asked for this feature, before or after freeze. */
+    public static synchronized boolean requested(Feature f) {
+        if (ENABLED.contains(f)) return true;
+        for (Set<Feature> fs : REQUESTS.values()) if (fs.contains(f)) return true;
+        return false;
+    }
+
     public static synchronized boolean enabled(Feature f) {
         return ENABLED.contains(f);
     }

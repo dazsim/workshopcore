@@ -103,5 +103,7 @@
   "message.workshopcore.machine.public": "Public: anyone can open it",
   "message.workshopcore.machine.locked": "This machine is private",
   "message.workshopcore.machine.wound": "Fully wound",
-  "message.workshopcore.assembly.needs_space": "This machine needs the space above it"
+  "message.workshopcore.assembly.needs_space": "This machine needs the space above it",
+  "fluid.workshopcore.milk": "Milk",
+  "tag.item.workshopcore.milk_bottles": "Milk bottles"
 }

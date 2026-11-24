@@ -3,6 +3,7 @@ package com.workshopcraft.workshopcore.forge;
 import com.google.gson.JsonObject;
 import com.workshopcraft.workshopcore.CoreFeatures;
 import com.workshopcraft.workshopcore.WorkshopCore;
+import com.workshopcraft.workshopcore.machine.CoreFluids;
 import com.workshopcraft.workshopcore.machine.internal.CoreContent;
 import com.workshopcraft.workshopcore.machine.internal.FeatureState;
 import java.util.ArrayList;
@@ -42,6 +43,10 @@ final class ForgeFeatures {
                 ids.add(String.valueOf(v));
             }
             FeatureState.requireIds(info.getModId(), ids);
+        }
+        if (FeatureState.requested(CoreFeatures.MILK)) {
+            net.minecraftforge.common.ForgeMod.enableMilkFluid();
+            CoreFluids.bind(() -> net.minecraftforge.common.ForgeMod.MILK.get());
         }
         CraftingHelper.register(Serializer.INSTANCE);
         modBus.addListener((RegisterEvent e) -> e.register(ForgeRegistries.Keys.ITEMS, h -> CoreContent.registerItems(h::register)));

@@ -6,7 +6,9 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.workshopcraft.workshopcore.CoreFeatures;
 import com.workshopcraft.workshopcore.Ids;
 import com.workshopcraft.workshopcore.WorkshopCore;
+import com.workshopcraft.workshopcore.machine.CoreFluids;
 import com.workshopcraft.workshopcore.machine.internal.AliasItem;
+import com.workshopcraft.workshopcore.machine.internal.StillMilk;
 import com.workshopcraft.workshopcore.machine.internal.CoreContent;
 import com.workshopcraft.workshopcore.machine.internal.FeatureState;
 import java.util.ArrayList;
@@ -48,6 +50,7 @@ public final class FabricFeatures {
         for (var ep : FabricLoader.getInstance().getEntrypointContainers(WorkshopCore.MOD_ID, CoreFeatures.Entrypoint.class)) {
             ep.getEntrypoint().requestFeatures();
         }
+        if (FeatureState.requested(CoreFeatures.MILK)) registerMilk();
         //? if >=1.20.5 {
         com.workshopcraft.workshopcore.machine.internal.CoreComponents.register((id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type));
         //?}
@@ -81,6 +84,18 @@ public final class FabricFeatures {
             for (Item item : CoreContent.tabItems()) entries.accept(item);
         });
         *///?}
+    }
+
+    private static void registerMilk() {
+        final net.minecraft.world.level.material.Fluid fluid = new StillMilk();
+        Registry.register(BuiltInRegistries.FLUID, CoreFluids.ID, fluid);
+        CoreFluids.bind(() -> fluid);
+        net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.combinedItemApiProvider(net.minecraft.world.item.Items.MILK_BUCKET).register(ctx ->
+                new net.fabricmc.fabric.api.transfer.v1.fluid.base.FullItemFluidStorage(ctx, net.minecraft.world.item.Items.BUCKET,
+                        net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant.of(fluid), net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants.BUCKET));
+        net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.combinedItemApiProvider(net.minecraft.world.item.Items.BUCKET).register(ctx ->
+                new net.fabricmc.fabric.api.transfer.v1.fluid.base.EmptyItemFluidStorage(ctx, net.minecraft.world.item.Items.MILK_BUCKET,
+                        fluid, net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants.BUCKET));
     }
 
     //? if >=1.20.5 {
