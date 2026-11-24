@@ -506,6 +506,48 @@ Or in code: `CoreFeatures.require(MOD_ID, CoreFeatures.GEARBOX, CoreFeatures.MAC
 
 Register `DollyCarryable` with `Dollies.register(block|tag|predicate, handler)`, or implement it on the block, for awkward shapes or a custom empty/place path. The item tag `#workshopcore:dolly` contains `workshopcore:dolly`; use it to PASS a dolly click through your block (an empty barrel must not swallow the item) without depending on Core's item class. `Dollies.isDolly(stack)` is the same check. A loaded dolly shows the carried block's name in the tooltip; the item itself renders as the plain dolly.
 
+Removal is silent: Core sets the blocks to air with `UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS` (and `removeBlockEntity` first on 1.21.1 and 1.20.1), so `ConduitBlockEntity.preRemoveSideEffects` does not run and filter items are not popped or duplicated. Extra structure is expressed on the hook:
+
+- `companions(level, pos, state)` returns extra world positions moved with the base (a turbine base plus up to five blades, both halves of a door, hatch or shutter, a cryopod and its bed). Core stores each as a relative offset in `CarriedBlock.parts()`, rotates those offsets and their facing with the base when it is placed, and places them only if every space is free.
+
+```java
+Dollies.register(TURBINE, new DollyCarryable() {
+    @Override public BlockPos basePos(Level level, BlockPos pos, BlockState state) {
+        return turbineBase(level, pos); // from a blade, walk down to the base
+    }
+    @Override public List<BlockPos> companions(Level level, BlockPos pos, BlockState state) {
+        return turbineBlades(level, basePos(level, pos, state)); // 1 to 5 above the base
+    }
+});
+```
+
+- `discard(level, pos, state)` returns positions that are permission-checked, emptied and removed, but not stored or re-placed (quarry frames and the drill head). Rebuild them in `afterPlace`.
+
+```java
+@Override public List<BlockPos> discard(Level level, BlockPos pos, BlockState state) {
+    return quarryFramesAndHead(level, pos);
+}
+```
+
+- `beforePickup(level, pos, state, player)` runs after permission checks and before capture. Return false to veto, or tidy up and return true (close an active portal gate). Keep `canCarry` free of world changes.
+
+```java
+@Override public boolean beforePickup(Level level, BlockPos pos, BlockState state, Player player) {
+    if (isPortalActive(level, pos)) closePortal(level, pos);
+    return true; // or false to refuse while the gate is open
+}
+```
+
+- `afterPlace(level, pos, state, player, carried)` runs after a successful place, default or custom, so you can reconnect conduits, re-plan a quarry, or refresh a turbine.
+
+```java
+@Override public void afterPlace(Level level, BlockPos pos, BlockState state, Player player, CarriedBlock carried) {
+    reconnectConduits(level, pos);
+    planQuarry(level, pos);
+}
+```
+
+
 Old `simplebarrels:dolly` items remap to `workshopcore:dolly`. On 1.21.1 and 26.x, a loaded dolly's `simplebarrels:carried_block` component (`{block, data}`) is migrated to `workshopcore:carried_block` (`{block, state, data}`). On 1.20.1, the item NBT key `CarriedBlock` (`{Block, Data}`) is read and rewritten in Core's form (`{block, state, data}`).
 
 The recipe is shaped `I  / IS / III` (`I` is `#c:ingots/iron`, or `minecraft:iron_ingot` on 1.20.1; `S` is a stick), gated on the `dolly` feature. The recipe unlocks when the player has an item in `#workshopcore:dolly_carryable` (item tag). Core lists the vanilla chest items there; add your carryable items to the same item tag if you want the recipe to unlock from them.
