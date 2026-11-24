@@ -23,8 +23,17 @@ public final class LoadedDollyModels {
                 Dollies.item(), LoadedDollyRenderer::render);
         net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin.register(ctx ->
                 ctx.modifyModelAfterBake().register((model, context) -> {
-                    if (model == null || !Dollies.ITEM_ID.equals(context.id())) return model;
-                    return new LoadedDollyBakedModel(model);
+                    if (model == null) return model;
+                    final var resourceId = context.resourceId();
+                    if (resourceId != null && (resourceId.equals(Dollies.ITEM_ID)
+                            || resourceId.equals(Ids.of(WorkshopCore.MOD_ID, "item/dolly")))) {
+                        return new LoadedDollyBakedModel(model);
+                    }
+                    final var top = context.topLevelId();
+                    if (top != null && "inventory".equals(top.getVariant()) && Dollies.ITEM_ID.equals(top.id())) {
+                        return new LoadedDollyBakedModel(model);
+                    }
+                    return model;
                 }));*/
         //?} else if fabric {
         /*net.minecraft.client.renderer.item.ItemProperties.register(
