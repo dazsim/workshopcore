@@ -42,6 +42,12 @@ public class WorkshopCoreNeoForgeClient {
     public WorkshopCoreNeoForgeClient(IEventBus modBus) {
         modBus.addListener(CtmNeoModel::bake);
         //? if >=26.1 {
+        modBus.addListener(com.workshopcraft.workshopcore.dolly.client.LoadedDollyModels::wrapNeo);
+        //?} else {
+        /*modBus.addListener(com.workshopcraft.workshopcore.dolly.client.LoadedDollyModels::wrapNeo);
+        modBus.addListener(com.workshopcraft.workshopcore.dolly.client.LoadedDollyModels::registerNeoExtensions);*/
+        //?}
+        //? if >=26.1 {
         modBus.addListener((RegisterCustomEnvironmentEffectRendererEvent e) ->
                 e.registerSkyboxRenderer(BackdropSkybox.ID, BackdropSkybox.INSTANCE));
         NeoForge.EVENT_BUS.addListener((ExtractLevelRenderStateEvent e) -> {

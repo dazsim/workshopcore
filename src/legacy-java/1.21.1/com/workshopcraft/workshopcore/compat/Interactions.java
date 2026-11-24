@@ -20,4 +20,9 @@ public final class Interactions {
             case FAIL -> ItemInteractionResult.FAIL;
         };
     }
+
+    /** Maps a subclass {@link InteractionResult} onto 1.21.1's {@link ItemInteractionResult}. */
+    public static ItemInteractionResult back(InteractionResult result) {
+        return item(result);
+    }
 }

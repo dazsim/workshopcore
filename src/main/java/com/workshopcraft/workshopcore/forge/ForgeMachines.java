@@ -74,6 +74,19 @@ public final class ForgeMachines {
             return dst != null && dst.fill(new FluidStack(fluid, BUCKET), IFluidHandler.FluidAction.SIMULATE) > 0;
         };
         Transfer.itemFluid = stack -> FluidUtil.getFluidContained(stack).filter(f -> !f.isEmpty()).map(FluidStack::getFluid).orElse(null);
+        Transfer.fluidDrain = (level, pos) -> {
+            drainFluids(level, pos, null);
+            for (Direction side : Direction.values()) drainFluids(level, pos, side);
+        };
+    }
+
+    private static void drainFluids(Level level, BlockPos pos, Direction side) {
+        final IFluidHandler handler = cap(level, pos, side, ForgeCapabilities.FLUID_HANDLER);
+        if (handler == null) return;
+        while (true) {
+            final FluidStack drained = handler.drain(Integer.MAX_VALUE, IFluidHandler.FluidAction.EXECUTE);
+            if (drained.isEmpty()) break;
+        }
     }
 
     private static <T> T cap(Level level, BlockPos pos, Direction side, Capability<T> cap) {

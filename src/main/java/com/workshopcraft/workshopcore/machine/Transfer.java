@@ -37,6 +37,12 @@ public final class Transfer {
         void invalidate(Level level, BlockPos pos);
     }
 
+    @FunctionalInterface
+    public interface FluidDrain {
+        /** Extracts and discards every fluid the loader can see at pos. */
+        void drain(Level level, BlockPos pos);
+    }
+
     public static Lookup lookup = (level, pos, side) -> false;
     public static Mover<ItemStack> mover = (level, from, fromSide, to, toSide, max, filter, moved) -> 0;
     public static Probe<ItemStack> probe = (level, pos, side, stack) -> false;
@@ -45,6 +51,7 @@ public final class Transfer {
     public static Probe<Fluid> fluidProbe = (level, pos, side, fluid) -> false;
     public static ItemFluid itemFluid = stack -> null;
     public static Invalidator invalidator = (level, pos) -> { };
+    public static FluidDrain fluidDrain = (level, pos) -> { };
 
     private Transfer() {
     }

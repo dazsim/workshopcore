@@ -8,4 +8,9 @@ public final class Interactions {
 
     private Interactions() {
     }
+
+    /** Identity on 1.20.1, where {@code useItemOn} already returns {@link InteractionResult}. */
+    public static InteractionResult back(InteractionResult result) {
+        return result;
+    }
 }

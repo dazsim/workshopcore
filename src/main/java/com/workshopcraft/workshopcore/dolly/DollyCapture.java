@@ -1,9 +1,12 @@
 package com.workshopcraft.workshopcore.dolly;
 
 import com.workshopcraft.workshopcore.compat.Players;
+import com.workshopcraft.workshopcore.machine.FluidAccess;
+import com.workshopcraft.workshopcore.machine.FluidTanks;
 import com.workshopcraft.workshopcore.machine.MachineBlock;
 import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
 import com.workshopcraft.workshopcore.machine.MachineTank;
+import com.workshopcraft.workshopcore.machine.Transfer;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -53,6 +56,8 @@ final class DollyCapture {
         if (!clickedState.is(Dollies.CARRYABLE)) return false;
         final Optional<DollyCarryable> hook = Dollies.hook(clickedState);
         if (hook.isPresent() && !hook.get().canCarry(level, clicked, clickedState, player)) return false;
+        final boolean allowUnbreakable = hook.map(DollyCarryable::allowUnbreakable).orElse(false);
+        if (!allowUnbreakable && unbreakable(clickedState, level, clicked)) return false;
         if (isDoubleChest(clickedState) && hook.isEmpty()) {
             Players.overlay(player, Component.translatable("message.workshopcore.dolly.double_chest"));
             return false;
@@ -70,6 +75,7 @@ final class DollyCapture {
         for (BlockPos pos : pickup) {
             final BlockState state = level.getBlockState(pos);
             if (!DollyPermissions.mayPickUp(level, player, pos, state)) return false;
+            if (!allowUnbreakable && unbreakable(state, level, pos)) return false;
         }
         final BlockEntity be = level.getBlockEntity(base);
         if (!canOpen(be, player)) {
@@ -253,10 +259,20 @@ final class DollyCapture {
             } else if (be instanceof Container container) {
                 container.clearContent();
             }
+            final FluidAccess tanks = FluidTanks.find(be, null);
+            if (tanks != null) {
+                while (tanks.drain(null, Integer.MAX_VALUE, false) > 0) {
+                }
+            }
+            Transfer.fluidDrain.drain(level, pos);
             //? if >=1.20.5 {
             be.setComponents(net.minecraft.core.component.DataComponentMap.EMPTY);
             //?}
         }
+    }
+
+    static boolean unbreakable(BlockState state, Level level, BlockPos pos) {
+        return state.getDestroySpeed(level, pos) < 0.0F;
     }
 
     static void remove(Level level, Iterable<BlockPos> positions) {

@@ -14,6 +14,7 @@ public class WorkshopCoreFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         CtmFabricModel.register();
+        com.workshopcraft.workshopcore.dolly.client.LoadedDollyModels.registerFabric();
         ClientPlayNetworking.registerGlobalReceiver(BackdropSyncPacket.TYPE.id(), (client, handler, buf, responseSender) -> {
             BackdropSyncPacket packet = BackdropSyncPacket.read(buf);
             client.execute(packet::handle);

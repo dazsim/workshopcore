@@ -25,6 +25,14 @@ public interface DollyCarryable {
     }
 
     /**
+     * Unbreakable blocks (destroy speed below 0, such as bedrock) are refused even when
+     * they are in {@link Dollies#CARRYABLE}, unless this returns true.
+     */
+    default boolean allowUnbreakable() {
+        return false;
+    }
+
+    /**
      * Called after permission checks, just before capture. Return false to abort.
      * Close or refuse an active portal here; do not change the world in {@link #canCarry}.
      */

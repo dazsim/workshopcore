@@ -38,14 +38,29 @@ public final class CoreContent {
     public static volatile Runnable earlyInit;
 
     public static Item item(Identifier id) {
-        final Item item = ITEMS.get(id);
-        if (item != null || FeatureState.frozen()) return item;
-        final Runnable r = earlyInit;
-        if (r != null) {
-            earlyInit = null;
-            r.run();
+        Item item = ITEMS.get(id);
+        if (item != null) return item;
+        if (!FeatureState.frozen()) {
+            final Runnable r = earlyInit;
+            if (r != null) {
+                earlyInit = null;
+                r.run();
+            }
+            item = ITEMS.get(id);
+            if (item != null) return item;
         }
-        return ITEMS.get(id);
+        return registered(id);
+    }
+
+    /** The item currently in the registry under id, or null if it is missing or air. */
+    public static Item registered(Identifier id) {
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
+        //? if >=26.1 {
+        final Item item = BuiltInRegistries.ITEM.getValue(id);
+        //?} else {
+        /*final Item item = BuiltInRegistries.ITEM.get(id);*/
+        //?}
+        return item == null || item == net.minecraft.world.item.Items.AIR ? null : item;
     }
 
     /** Registered gated items in display order, for creative tabs. */
@@ -65,6 +80,7 @@ public final class CoreContent {
         }
         if (enabled.contains(CoreFeatures.DOLLY)) {
             Dollies.registerItem(registry);
+            ITEMS.put(Dollies.ITEM_ID, Dollies.item());
             ORDER.add(Dollies.item());
         }
         if (enabled.contains(CoreFeatures.SM_LEGACY_ALIASES)) {

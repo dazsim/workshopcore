@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
@@ -63,24 +64,43 @@ public final class Dollies {
     }
 
     public static void register(Block block, DollyCarryable handler) {
-        register(state -> state.is(block), handler);
+        HANDLERS.add(new Handler(Kind.BLOCK, state -> state.is(block), handler));
+    }
+
+    /**
+     * Resolves the block at pickup (or any other {@link #hook} call), not at registration.
+     * Use this from a constructor or static init when the block is not registered yet.
+     */
+    public static void register(Supplier<? extends Block> block, DollyCarryable handler) {
+        HANDLERS.add(new Handler(Kind.BLOCK, state -> state.is(block.get()), handler));
     }
 
     public static void register(TagKey<Block> tag, DollyCarryable handler) {
-        register(state -> state.is(tag), handler);
+        HANDLERS.add(new Handler(Kind.TAG, state -> state.is(tag), handler));
     }
 
     public static void register(Predicate<BlockState> test, DollyCarryable handler) {
-        HANDLERS.add(new Handler(test, handler));
+        HANDLERS.add(new Handler(Kind.PREDICATE, test, handler));
     }
 
-    /** First registered hook that matches, otherwise the block if it implements {@link DollyCarryable}. */
+    /**
+     * The hook for this block. A {@link DollyCarryable} implemented on the block itself
+     * wins. Otherwise the most specific registered match is used: an exact block beats a
+     * tag, a tag beats a predicate. A tie goes to the most recently registered hook.
+     */
     public static Optional<DollyCarryable> hook(BlockState state) {
-        for (Handler h : HANDLERS) {
-            if (h.test.test(state)) return Optional.of(h.handler);
-        }
         if (state.getBlock() instanceof DollyCarryable carryable) return Optional.of(carryable);
-        return Optional.empty();
+        Handler best = null;
+        int bestRank = -1;
+        for (Handler h : HANDLERS) {
+            if (!h.test.test(state)) continue;
+            final int rank = h.kind.rank;
+            if (rank >= bestRank) {
+                bestRank = rank;
+                best = h;
+            }
+        }
+        return best == null ? Optional.empty() : Optional.of(best.handler);
     }
 
     /** Old item ids remapped onto {@link #ITEM_ID} when the dolly feature is on. */
@@ -155,6 +175,18 @@ public final class Dollies {
         return CoreContent.properties(id);
     }
 
-    private record Handler(Predicate<BlockState> test, DollyCarryable handler) {
+    private enum Kind {
+        PREDICATE(0),
+        TAG(1),
+        BLOCK(2);
+
+        final int rank;
+
+        Kind(int rank) {
+            this.rank = rank;
+        }
+    }
+
+    private record Handler(Kind kind, Predicate<BlockState> test, DollyCarryable handler) {
     }
 }

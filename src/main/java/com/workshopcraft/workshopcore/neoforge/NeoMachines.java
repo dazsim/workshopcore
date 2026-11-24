@@ -6,7 +6,9 @@ import com.workshopcraft.workshopcore.machine.FluidTanks;
 import com.workshopcraft.workshopcore.machine.Machines;
 import com.workshopcraft.workshopcore.machine.Transfer;
 import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
 import java.util.function.Supplier;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -91,6 +93,28 @@ final class NeoMachines {
             return fluid;
         };
         Transfer.invalidator = (level, pos) -> level.invalidateCapabilities(pos);
+        Transfer.fluidDrain = (level, pos) -> {
+            drainFluids(level, pos, null);
+            for (Direction side : Direction.values()) drainFluids(level, pos, side);
+        };
+    }
+
+    private static void drainFluids(Level level, BlockPos pos, Direction side) {
+        final ResourceHandler<FluidResource> handler = level.getCapability(Capabilities.Fluid.BLOCK, pos, side);
+        if (handler == null) return;
+        try (Transaction tx = Transaction.openRoot()) {
+            for (int i = 0; i < handler.size(); i++) {
+                final FluidResource res = handler.getResource(i);
+                long left = handler.getAmountAsLong(i);
+                while (left > 0) {
+                    final int n = (int) Math.min(Integer.MAX_VALUE, left);
+                    final int got = handler.extract(i, res, n, tx);
+                    if (got <= 0) break;
+                    left -= got;
+                }
+            }
+            tx.commit();
+        }
     }
 
     private static void capabilities(RegisterCapabilitiesEvent e) {

@@ -5,7 +5,9 @@ import com.workshopcraft.workshopcore.machine.FluidAccess;
 import com.workshopcraft.workshopcore.machine.FluidTanks;
 import com.workshopcraft.workshopcore.machine.Transfer;
 import com.workshopcraft.workshopcore.machine.MachineBlockEntity;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.transfer.v1.storage.base.CombinedStorage;
@@ -95,6 +97,29 @@ public final class FabricMachines {
             final FluidVariant v = StorageUtil.findStoredResource(s);
             return v == null || v.isBlank() ? null : v.getFluid();
         };
+        Transfer.fluidDrain = (level, pos) -> {
+            drainFluids(level, pos, null);
+            for (Direction side : Direction.values()) drainFluids(level, pos, side);
+        };
+    }
+
+    private static void drainFluids(Level level, BlockPos pos, Direction side) {
+        final Storage<FluidVariant> storage = FluidStorage.SIDED.find(level, pos, side);
+        if (!present(storage)) return;
+        final java.util.List<FluidVariant> held = new ArrayList<>();
+        final java.util.List<Long> amounts = new ArrayList<>();
+        for (StorageView<FluidVariant> view : storage) {
+            if (view.isResourceBlank() || view.getAmount() <= 0) continue;
+            held.add(view.getResource());
+            amounts.add(view.getAmount());
+        }
+        if (held.isEmpty()) return;
+        try (Transaction tx = Transaction.openOuter()) {
+            for (int i = 0; i < held.size(); i++) {
+                storage.extract(held.get(i), amounts.get(i), tx);
+            }
+            tx.commit();
+        }
     }
 
     private static Storage<FluidVariant> storage(FluidAccess a) {

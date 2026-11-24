@@ -1,6 +1,6 @@
 package com.workshopcraft.workshopcore.machine.internal;
 
-import java.util.function.Supplier;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -8,21 +8,27 @@ import net.minecraft.world.item.ItemStack;
 
 /** Hidden stand-in for an old item id on Fabric. Turns into its target when it sits in a player's inventory. */
 public final class AliasItem extends Item {
-    private final Supplier<Item> target;
+    private final Identifier targetId;
 
-    public AliasItem(Properties properties, Supplier<Item> target) {
+    public AliasItem(Properties properties, Identifier targetId) {
         super(properties);
-        this.target = target;
+        this.targetId = targetId;
     }
 
     public ItemStack convert(ItemStack stack) {
+        final Item target = resolve();
+        if (target == null || target == this) return stack;
         //? if >=1.21 {
-        return stack.transmuteCopy(target.get());
+        return stack.transmuteCopy(target);
         //?} else {
-        /*ItemStack out = new ItemStack(target.get(), stack.getCount());
+        /*ItemStack out = new ItemStack(target, stack.getCount());
         if (stack.hasTag()) out.setTag(stack.getTag().copy());
         return out;*/
         //?}
+    }
+
+    private Item resolve() {
+        return CoreContent.item(targetId);
     }
 
     //? if >=26.1 {
@@ -38,10 +44,12 @@ public final class AliasItem extends Item {
     *///?}
 
     private void swap(Player player, ItemStack stack) {
+        final ItemStack converted = convert(stack);
+        if (converted == stack) return;
         final var inv = player.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             if (inv.getItem(i) == stack) {
-                inv.setItem(i, convert(stack));
+                inv.setItem(i, converted);
                 return;
             }
         }

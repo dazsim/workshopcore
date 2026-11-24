@@ -66,7 +66,7 @@ public final class FabricFeatures {
             props = props.overrideDescription("item." + to.getNamespace() + "." + to.getPath())
                     .component(net.minecraft.core.component.DataComponents.ITEM_MODEL, to);
             //?}
-            Registry.register(BuiltInRegistries.ITEM, e.getKey(), new AliasItem(props, () -> CoreContent.item(to)));
+            Registry.register(BuiltInRegistries.ITEM, e.getKey(), new AliasItem(props, to));
         }
         //? if <26.1 {
         /*if (aliased) {

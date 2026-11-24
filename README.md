@@ -112,6 +112,7 @@ On 1.20.1, override `componentStorageKey()` (for example `"SimpleMachines"`) if 
 - `Players.overlay(player, message)` - action-bar / overlay text
 - `Players.reach(player)` - block interaction range
 - `Interactions.TRY_WITH_EMPTY_HAND` - from `useItemOn`, meaning "try the empty-hand hook next". On 1.21.1, `Interactions.item(result)` maps that to `ItemInteractionResult`.
+- `Interactions.back(result)` - for `MachineBlock` subclasses. On 1.20.5 to 1.21.1, `MachineBlock.useItemOn` returns `ItemInteractionResult`, so a subclass that implements the hook in `InteractionResult` should `return Interactions.back(result)`. On 26.x and 1.20.1 the method already returns `InteractionResult`, and `back` is the identity.
 - `ChunkTickets.add(level, pos, radius)` / `remove(...)` - loading and ticking tickets that are not written to the vanilla ticket file. These static methods share one type, `workshopcore:chunk_loader`. If two mods hold the same chunk and radius with them, one `remove` drops both. Prefer `ChunkTickets.create(id)` for an isolated type per owner:
 
 ```java
@@ -504,7 +505,8 @@ Or in code: `CoreFeatures.require(MOD_ID, CoreFeatures.GEARBOX, CoreFeatures.MAC
 
 `dolly` registers the shared dolly item `workshopcore:dolly` (stacks to 1, one item model, no slowness). Sneak-use an empty dolly on a block in `#workshopcore:dolly_carryable` to pick it up; use a loaded dolly to place the block. Core's own tag lists vanilla chests, trapped chests and ender chests. Other mods add their blocks to the tag (Simple Machines will tag its machines, Simple Barrels its barrels including the copper, iron and steel fluid barrels). Only tagged blocks can be carried. The dolly stores the full block state (including facing) and the unstripped block-entity data, so tank contents, upgrades and components survive; nothing in that path caps amount or strips fluid NBT. After a successful save it empties the block entity, then removes the block, so loot and `preRemoveSideEffects` cannot spill or duplicate the contents. Ender chests are carried with empty data (the inventory is per-player). A locked chest or a private Core machine is refused. A double chest is refused (a `DollyCarryable` hook may carry both halves). Two-block machines (a Core machine with height 2, or a block with `half`, such as More Foods' churn) are picked up whole from either half and placed only if both spaces are free. On place, facing follows the player; other saved properties (tier, panel, and so on) are kept; `sendBlockUpdated` runs after the data is loaded so the client syncs. Pickup respects adventure mode, spawn protection, `mayBuild` / `mayInteract`, and the loader's block-break event, so claim mods that cancel that event also refuse the dolly.
 
-Register `DollyCarryable` with `Dollies.register(block|tag|predicate, handler)`, or implement it on the block, for awkward shapes or a custom empty/place path. The item tag `#workshopcore:dolly` contains `workshopcore:dolly`; use it to PASS a dolly click through your block (an empty barrel must not swallow the item) without depending on Core's item class. `Dollies.isDolly(stack)` is the same check. A loaded dolly shows the carried block's name in the tooltip; the item itself renders as the plain dolly.
+Register `DollyCarryable` with `Dollies.register(block|tag|predicate, handler)`, or implement it on the block, for awkward shapes or a custom empty/place path. Prefer `Dollies.register(Supplier<Block>, handler)` (or look the block up in the hook) so block references are resolved at pickup, not in a constructor. Hook lookup is most-specific wins: a `DollyCarryable` on the block itself beats every registered hook; an exact block registration beats a tag; a tag beats a predicate; a tie goes to the most recently registered hook. Unbreakable blocks (destroy speed below 0, such as bedrock) are refused even when tagged, unless the chosen hook returns true from `allowUnbreakable()` (default false). The default `empty()` also drains non-Container fluid storage the loader can see (NeoForge/Forge fluid capabilities and Fabric `FluidStorage`). The item tag `#workshopcore:dolly` contains `workshopcore:dolly`; use it to PASS a dolly click through your block (an empty barrel must not swallow the item) without depending on Core's item class. `Dollies.isDolly(stack)` is the same check. A loaded dolly shows the carried block's name in the tooltip, and renders that block's state scaled on the dolly in hand, in the hotbar and when dropped (on 1.20.1 a simple loaded-model variant is used instead of a special renderer).
+
 
 Removal is silent: Core sets the blocks to air with `UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS` (and `removeBlockEntity` first on 1.21.1 and 1.20.1), so `ConduitBlockEntity.preRemoveSideEffects` does not run and filter items are not popped or duplicated. Extra structure is expressed on the hook:
 
@@ -756,6 +758,17 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 #### Migrating from alpha.5
 
 - New feature `dolly` and item `workshopcore:dolly`. Request it in metadata. See Feature requests. Simple Barrels should drop its own dolly as described there. Simple Machines should tag its machine blocks (and their items, if the recipe should unlock from them) in `#workshopcore:dolly_carryable`.
+
+#### Migrating from alpha.6
+
+- Hook lookup is now most-specific wins (block implementation, then exact block, then tag, then predicate; ties use the most recent registration). A `Dollies.register(Supplier<Block>, handler)` overload resolves the block at pickup.
+- `DollyCarryable.allowUnbreakable()` defaults to false. Tagged unbreakable blocks (destroy speed below 0) are refused unless the hook opts in. Simple Machines should set this on portal_field and return_rift if those must be carryable.
+- The default empty-before-remove also drains generic fluid storage (capabilities / Fabric FluidStorage) and Core `FluidTanks`, so a non-Container tank such as a Big Vat is cleared.
+- A loaded dolly renders the carried block. On 1.20.1 this is a `workshopcore:loaded` model override.
+- `Interactions.back` maps a subclass `InteractionResult` onto 1.20.5–1.21.1 `ItemInteractionResult`.
+- Fabric alias items (`simplebarrels:dolly` and Simple Machines legacy ids) resolve the target from the item registry at conversion time, and skip the swap if the target is still missing, instead of crashing.
+- Depend on `[1.0.0-alpha.7,2.0)` and refresh dependencies.
+
 #### Energy and transfer
 
 `EnergyBuffer(capacity, maxIn, maxOut, onChange)`: public `capacity`, `maxIn`, `maxOut`, `energy`; `receive`, `extract`, `use`, `pushTo`, `pushToNeighbours` (shared evenly between neighbours that take energy), `permille`, `load` and `save`. The static hooks `EnergyBuffer.pusher`, `EnergyBuffer.probe` (simulated insert) and `EnergyBuffer.lookup` are installed by the loader. There are no cables.
@@ -822,22 +835,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.6`
+- Version: the library version, for example `1.0.0-alpha.7`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.6`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.7`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.7`
 
-1.0.0-alpha.6 is built for all ten targets. It adds the shared dolly (see "Migrating from alpha.5"). alpha.5 changed the overvoltage default and added `PartAliases` and milk (see "Migrating from alpha.4"). Start the range at `1.0.0-alpha.6` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.7 is built for all ten targets. It tightens the dolly hook lookup, refuses unbreakable blocks unless a hook opts in, renders a loaded dolly, hardens fluid emptying and Fabric alias conversion, and adds `Interactions.back` (see "Migrating from alpha.6"). alpha.6 added the shared dolly (see "Migrating from alpha.5"). Start the range at `1.0.0-alpha.7` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -853,8 +866,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.6")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.6")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.7")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.7")
 }
 ```
 
@@ -868,8 +881,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.6,2.0)")
-            prefer("1.0.0-alpha.6")
+            strictly("[1.0.0-alpha.7,2.0)")
+            prefer("1.0.0-alpha.7")
         }
     })
 }
@@ -877,4 +890,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.6`: Maven orders `1.0.0-alpha.6` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.7`: Maven orders `1.0.0-alpha.7` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.

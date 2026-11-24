@@ -2,5 +2,6 @@
   "model": {
     "type": "minecraft:model",
     "model": "workshopcore:item/dolly"
-  }
+  },
+  "oversized_in_gui": true
 }
