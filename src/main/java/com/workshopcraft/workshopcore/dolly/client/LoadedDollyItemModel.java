@@ -76,6 +76,10 @@ public final class LoadedDollyItemModel implements ItemModel {
         state.setOversizedInGui(true);
         final ItemStackRenderState.LayerRenderState layer = state.newLayer();
         layer.setLocalTransform(CARRY);
+        // Each layer applies its own item display transform. Use the dolly model's
+        // so the carried block follows third person, first person, ground, GUI, fixed and head.
+        layer.setItemTransform(DollyDisplays.get(context));
+        layer.setExtents(() -> new Vector3fc[] {new Vector3f(0.0F, 0.0F, 0.0F), new Vector3f(1.0F, 1.0F, 1.0F)});
         layer.setupSpecialModel(BLOCK, carried.get().blockState());
     }
 }

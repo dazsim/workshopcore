@@ -6,9 +6,14 @@ import com.workshopcraft.workshopcore.dolly.Dollies;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.resources.model.BakedModel;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
@@ -40,10 +45,13 @@ public final class LoadedDollyRenderer extends BlockEntityWithoutLevelRenderer {
             int overlay) {
         final Minecraft mc = Minecraft.getInstance();
         final ItemStack empty = new ItemStack(Dollies.item());
-        final BakedModel model = mc.getItemRenderer().getModel(empty, mc.level, mc.player, 0);
-        final boolean left = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND
-                || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
-        mc.getItemRenderer().render(empty, context, left, pose, buffers, light, overlay, model);
+        BakedModel model = mc.getItemRenderer().getModel(empty, mc.level, mc.player, 0);
+        if (model instanceof LoadedDollyBakedModel wrapped) {
+            model = wrapped.base();
+        }
+        // ItemRenderer already applied this context's display transform and the -0.5
+        // centering translation before the custom renderer ran.
+        renderBase(model, empty, pose, buffers, light, overlay, stack.hasFoil());
         Dollies.carried(stack).ifPresent(carried -> {
             pose.pushPose();
             pose.translate(0.21875F, 0.1F, 0.03125F);
@@ -51,6 +59,32 @@ public final class LoadedDollyRenderer extends BlockEntityWithoutLevelRenderer {
             mc.getBlockRenderer().renderSingleBlock(carried.blockState(), pose, buffers, light, overlay);
             pose.popPose();
         });
+    }
+
+    private static void renderBase(
+            BakedModel model,
+            ItemStack empty,
+            PoseStack pose,
+            MultiBufferSource buffers,
+            int light,
+            int overlay,
+            boolean foil) {
+        final RenderType type = ItemBlockRenderTypes.getRenderType(empty, true);
+        final VertexConsumer consumer = ItemRenderer.getFoilBufferDirect(buffers, type, true, foil);
+        final RandomSource random = RandomSource.create();
+        for (Direction direction : Direction.values()) {
+            random.setSeed(42L);
+            putQuads(pose, consumer, model.getQuads(null, direction, random), light, overlay);
+        }
+        random.setSeed(42L);
+        putQuads(pose, consumer, model.getQuads(null, null, random), light, overlay);
+    }
+
+    private static void putQuads(PoseStack pose, VertexConsumer consumer, List<BakedQuad> quads, int light, int overlay) {
+        final PoseStack.Pose last = pose.last();
+        for (BakedQuad quad : quads) {
+            consumer.putBulkData(last, quad, 1.0F, 1.0F, 1.0F, 1.0F, light, overlay);
+        }
     }
 
     @Override
@@ -70,6 +104,10 @@ final class LoadedDollyBakedModel implements BakedModel {
 
     public LoadedDollyBakedModel(BakedModel base) {
         this.base = base;
+    }
+
+    BakedModel base() {
+        return base;
     }
 
     @Override

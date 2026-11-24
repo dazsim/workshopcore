@@ -767,12 +767,17 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - A loaded dolly renders the carried block. On 1.20.1 this is a `workshopcore:loaded` model override.
 - `Interactions.back` maps a subclass `InteractionResult` onto 1.20.5–1.21.1 `ItemInteractionResult`.
 - Fabric alias items (`simplebarrels:dolly` and Simple Machines legacy ids) resolve the target from the item registry at conversion time, and skip the swap if the target is still missing, instead of crashing.
-- Depend on `[1.0.0-alpha.8,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.9,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.7
 
 - The dolly item model now uses vanilla block textures so it no longer appears as a flat red placeholder in first person or on the hotbar: `minecraft:block/iron_block` for the frame and handle, `minecraft:block/smooth_stone` for the bed plate, and `minecraft:block/black_concrete` for the wheels. The particle texture is `minecraft:block/iron_block`.
-- Depend on `[1.0.0-alpha.8,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.9,2.0)` and refresh dependencies.
+
+#### Migrating from alpha.8
+
+- A loaded dolly now applies the same item display transform to the carried block as the dolly model, so the block sits on the toe plate in third person, first person, GUI, ground, fixed and head.
+- Depend on `[1.0.0-alpha.9,2.0)` and refresh dependencies.
 
 #### Energy and transfer
 
@@ -840,22 +845,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.8`
+- Version: the library version, for example `1.0.0-alpha.9`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.8`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.8`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.9`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.9`
 
-1.0.0-alpha.8 is built for all ten targets. It keeps the alpha.7 dolly API and gives the dolly iron-hand-truck textures so the body is no longer a flat red placeholder (see "Migrating from alpha.7"). alpha.7 tightened hook lookup, unbreakable refusal, loaded rendering, fluid emptying and Fabric alias conversion (see "Migrating from alpha.6"). Start the range at `1.0.0-alpha.8` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.9 is built for all ten targets. It keeps the alpha.8 textures and seats the carried block on the toe plate in every item display context (see "Migrating from alpha.8"). Start the range at `1.0.0-alpha.9` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -871,8 +876,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.8")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.8")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.9")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.9")
 }
 ```
 
@@ -886,8 +891,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.8,2.0)")
-            prefer("1.0.0-alpha.8")
+            strictly("[1.0.0-alpha.9,2.0)")
+            prefer("1.0.0-alpha.9")
         }
     })
 }
@@ -895,4 +900,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.8`: Maven orders `1.0.0-alpha.8` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.9`: Maven orders `1.0.0-alpha.9` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
