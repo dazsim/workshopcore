@@ -4,6 +4,7 @@ import com.workshopcraft.workshopcore.CoreFeatures;
 import com.workshopcraft.workshopcore.CoreFeatures.Feature;
 import com.workshopcraft.workshopcore.Ids;
 import com.workshopcraft.workshopcore.machine.CoreParts;
+import com.workshopcraft.workshopcore.dolly.Dollies;
 import com.workshopcraft.workshopcore.machine.PartAliases;
 import com.workshopcraft.workshopcore.machine.Finishes;
 import java.util.ArrayList;
@@ -62,6 +63,10 @@ public final class CoreContent {
             ITEMS.put(p.id(), item);
             ORDER.add(item);
         }
+        if (enabled.contains(CoreFeatures.DOLLY)) {
+            Dollies.registerItem(registry);
+            ORDER.add(Dollies.item());
+        }
         if (enabled.contains(CoreFeatures.SM_LEGACY_ALIASES)) {
             for (Map.Entry<Identifier, Identifier> e : smLegacyAliases().entrySet()) {
                 PartAliases.register(e.getKey(), e.getValue());
@@ -73,6 +78,13 @@ public final class CoreContent {
     public static Map<Identifier, Identifier> legacyAliases() {
         if (!CoreFeatures.enabled(CoreFeatures.SM_LEGACY_ALIASES)) return Map.of();
         return smLegacyAliases();
+    }
+
+    /** Every item id Core remaps: Simple Machines aliases plus {@code simplebarrels:dolly} when those features are on. */
+    public static Map<Identifier, Identifier> itemAliases() {
+        final Map<Identifier, Identifier> out = new LinkedHashMap<>(legacyAliases());
+        out.putAll(Dollies.aliases());
+        return out;
     }
 
     private static Map<Identifier, Identifier> smLegacyAliases() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verify Workshop Core dist jars: no leftover Stonecutter comments, valid
 # json/toml, mixin metadata, mixin classes, compatibilityLevel, Forge pack.mcmeta,
-# the screwdriver item model and the bundled Team Reborn Energy jar on Fabric.
+# the screwdriver and dolly item models and the bundled Team Reborn Energy jar on Fabric.
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
@@ -175,6 +175,12 @@ def check_jar(path: Path) -> list[str]:
                 errors.append(f"missing {model}")
             if not mc.startswith("1.") and "assets/workshopcore/items/screwdriver.json" not in names:
                 errors.append("missing assets/workshopcore/items/screwdriver.json")
+        if "assets/workshopcore/textures/item/dolly.png" in names:
+            model = "assets/workshopcore/models/item/dolly.json"
+            if mc.startswith("1.") and model not in names:
+                errors.append(f"missing {model}")
+            if not mc.startswith("1.") and "assets/workshopcore/items/dolly.json" not in names:
+                errors.append("missing assets/workshopcore/items/dolly.json")
         if loader == "fabric":
             nested = [n for n in names if n.startswith("META-INF/jars/") and "energy" in n]
             if not nested:

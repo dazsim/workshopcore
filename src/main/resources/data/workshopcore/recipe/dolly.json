@@ -1,0 +1,41 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "workshopcore:feature",
+      "feature": "dolly"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "workshopcore:feature",
+      "feature": "dolly"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    //? if >=26.1 {
+    "I": "#c:ingots/iron",
+    "S": "minecraft:stick"
+    //?} else if >=1.21 {
+    /*"I": { "tag": "c:ingots/iron" },
+    "S": { "item": "minecraft:stick" }*/
+    //?} else {
+    /*"I": { "item": "minecraft:iron_ingot" },
+    "S": { "item": "minecraft:stick" }*/
+    //?}
+  },
+  "pattern": [
+    "I  ",
+    "IS ",
+    "III"
+  ],
+  "result": {
+    //? if >=1.20.5 {
+    "id": "workshopcore:dolly",
+    //?} else {
+    /*"item": "workshopcore:dolly",*/
+    //?}
+    "count": 1
+  }
+}

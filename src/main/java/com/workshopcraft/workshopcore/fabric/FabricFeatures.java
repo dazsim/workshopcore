@@ -53,10 +53,11 @@ public final class FabricFeatures {
         if (FeatureState.requested(CoreFeatures.MILK)) registerMilk();
         //? if >=1.20.5 {
         com.workshopcraft.workshopcore.machine.internal.CoreComponents.register((id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type));
+        com.workshopcraft.workshopcore.dolly.Dollies.registerComponents((id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type));
         //?}
         CoreContent.registerItems((id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item));
         boolean aliased = false;
-        for (Map.Entry<Identifier, Identifier> e : CoreContent.legacyAliases().entrySet()) {
+        for (Map.Entry<Identifier, Identifier> e : CoreContent.itemAliases().entrySet()) {
             if (BuiltInRegistries.ITEM.containsKey(e.getKey())) continue;
             aliased = true;
             final Identifier to = e.getValue();

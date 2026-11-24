@@ -482,7 +482,7 @@ Package `com.workshopcraft.workshopcore.machine`. Workshop Core 1.0 adopts Simpl
 
 #### Feature requests
 
-Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`) and `milk` (the shared milk fluid).  On Fabric 1.21.1 and 1.20.1 the alias items get their models from a built-in resource pack (`workshopcore:sm_aliases`, always on), which Core adds only when it registers aliases. When that feature is on, Core also remaps those ids in a machine or chassis's saved part lists as they load, on every loader (so a 2.2 world on Fabric no longer keeps `simplemachines:oak_worktop` in the block data and drops the stand-in on disassembly). Pickup of items still uses the loader aliases. `PartAliases.register(oldId, newId)` from mod init adds further remaps for saved part lists; `PartAliases.resolve(id)` is the lookup. Core registers the `sm_legacy_aliases` table itself, so Simple Machines does not need to register those ids.
+Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`), `milk` (the shared milk fluid) and `dolly` (the shared dolly).  On Fabric 1.21.1 and 1.20.1 the alias items get their models from a built-in resource pack (`workshopcore:sm_aliases`, always on), which Core adds only when it registers aliases. When that feature is on, Core also remaps those ids in a machine or chassis's saved part lists as they load, on every loader (so a 2.2 world on Fabric no longer keeps `simplemachines:oak_worktop` in the block data and drops the stand-in on disassembly). Pickup of items still uses the loader aliases. `PartAliases.register(oldId, newId)` from mod init adds further remaps for saved part lists; `PartAliases.resolve(id)` is the lookup. Core registers the `sm_legacy_aliases` table itself, so Simple Machines does not need to register those ids.
 
 Declare them in metadata (preferred). Fabric, `fabric.mod.json`:
 
@@ -500,6 +500,18 @@ NeoForge and Forge, `mods.toml` / `neoforge.mods.toml`:
 Or in code: `CoreFeatures.require(MOD_ID, CoreFeatures.GEARBOX, CoreFeatures.MACHINE_PARTS)` from the mod constructor on NeoForge and Forge, or from a `workshopcore` entrypoint (`CoreFeatures.Entrypoint#requestFeatures`) on Fabric. Requests freeze when Core registers its items; a later request logs an error and is ignored. `CoreFeatures.enabled(feature)`, `byId`, `all`, `requests`, `frozen`.
 
 `milk` registers a shared milk fluid, exposed as `CoreFluids.milk()`. On NeoForge and Forge, Core calls `NeoForgeMod.enableMilkFluid()` / `ForgeMod.enableMilkFluid()` in its constructor (after reading every mod's metadata), and `CoreFluids.milk()` is the loader's `minecraft:milk`, so there is one milk in the game. On Fabric, Core registers a still fluid `workshopcore:milk` with no flowing fluid or block, and hooks the vanilla milk bucket to it (1000 mB). Declare `milk` in metadata on NeoForge and Forge: `enableMilkFluid()` has to run in Core's constructor, so a later `CoreFeatures.require` is too late. The bucket is always `minecraft:milk_bucket`. Bottles (250 mB) are used only if some item is in `#workshopcore:milk_bottles`; Core ships that tag empty, and `CoreFluids.milkBottle()` is the first item in it, or null. `CoreFluids.isMilk(fluid)`, `isMilkBottle(stack)` and `present()` are the checks. `MachineTank` filters accept this fluid like any other (`MachineTank.builder(8000).only(CoreFluids.milk())`).
+
+
+`dolly` registers the shared dolly item `workshopcore:dolly` (stacks to 1, one item model, no slowness). Sneak-use an empty dolly on a block in `#workshopcore:dolly_carryable` to pick it up; use a loaded dolly to place the block. Core's own tag lists vanilla chests, trapped chests and ender chests. Other mods add their blocks to the tag (Simple Machines will tag its machines, Simple Barrels its barrels including the copper, iron and steel fluid barrels). Only tagged blocks can be carried. The dolly stores the full block state (including facing) and the unstripped block-entity data, so tank contents, upgrades and components survive; nothing in that path caps amount or strips fluid NBT. After a successful save it empties the block entity, then removes the block, so loot and `preRemoveSideEffects` cannot spill or duplicate the contents. Ender chests are carried with empty data (the inventory is per-player). A locked chest or a private Core machine is refused. A double chest is refused (a `DollyCarryable` hook may carry both halves). Two-block machines (a Core machine with height 2, or a block with `half`, such as More Foods' churn) are picked up whole from either half and placed only if both spaces are free. On place, facing follows the player; other saved properties (tier, panel, and so on) are kept; `sendBlockUpdated` runs after the data is loaded so the client syncs. Pickup respects adventure mode, spawn protection, `mayBuild` / `mayInteract`, and the loader's block-break event, so claim mods that cancel that event also refuse the dolly.
+
+Register `DollyCarryable` with `Dollies.register(block|tag|predicate, handler)`, or implement it on the block, for awkward shapes or a custom empty/place path. The item tag `#workshopcore:dolly` contains `workshopcore:dolly`; use it to PASS a dolly click through your block (an empty barrel must not swallow the item) without depending on Core's item class. `Dollies.isDolly(stack)` is the same check. A loaded dolly shows the carried block's name in the tooltip; the item itself renders as the plain dolly.
+
+Old `simplebarrels:dolly` items remap to `workshopcore:dolly`. On 1.21.1 and 26.x, a loaded dolly's `simplebarrels:carried_block` component (`{block, data}`) is migrated to `workshopcore:carried_block` (`{block, state, data}`). On 1.20.1, the item NBT key `CarriedBlock` (`{Block, Data}`) is read and rewritten in Core's form (`{block, state, data}`).
+
+The recipe is shaped `I  / IS / III` (`I` is `#c:ingots/iron`, or `minecraft:iron_ingot` on 1.20.1; `S` is a stick), gated on the `dolly` feature. The recipe unlocks when the player has an item in `#workshopcore:dolly_carryable` (item tag). Core lists the vanilla chest items there; add your carryable items to the same item tag if you want the recipe to unlock from them.
+
+For Simple Barrels 3.0 to drop its own dolly: request the `dolly` feature in metadata, and do not register `simplebarrels:dolly`, `simplebarrels:carried_block`, the old recipe or its advancement. Tag every barrel in `#workshopcore:dolly_carryable` (block tag), including the fluid barrels (`copper_fluid_barrel` 16000 mB, `iron_fluid_barrel` 64000 mB, `steel_fluid_barrel` 256000 mB, 26.1 only). Add the barrel items to the `#workshopcore:dolly_carryable` item tag. In `BarrelBlock` (and `FluidBarrelBlock`) PASS when the held item is in `#workshopcore:dolly`, or sneak pickup never reaches the dolly and an empty barrel will swallow it. If the default empty-before-remove is not enough for a fluid barrel, register a `DollyCarryable` that clears the tank after capture. Leave the barrel block-entity format alone; Core copies it through and reloads it. Do not keep a second dolly recipe.
+
 
 `CoreParts.GEARBOX.get()` (and the other `CoreParts` holders) throws an error naming the feature when it is not enabled. Gated recipes carry a `workshopcore:feature` condition (`neoforge:conditions` / Forge `conditions`, and a Fabric resource condition), with optional `item` (only if that item exists) and `unless_mod` fields. Mods can use the same condition in their own data.
 
@@ -698,6 +710,10 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - A refused bucket or bottle on a `MachineBlock` with tanks now PASSes through to vanilla item use on both sides, so a full bucket can still place water next to a still. `MachineBlock` handles tanks itself; `FluidTanks.isContainer` is the bucket and bottle check.
 - New feature `milk` and `CoreFluids.milk()`: a shared milk fluid for More Foods' Milk Churn and the Simple Machines Milker. Request it in metadata. See Feature requests.
 
+
+#### Migrating from alpha.5
+
+- New feature `dolly` and item `workshopcore:dolly`. Request it in metadata. See Feature requests. Simple Barrels should drop its own dolly as described there. Simple Machines should tag its machine blocks (and their items, if the recipe should unlock from them) in `#workshopcore:dolly_carryable`.
 #### Energy and transfer
 
 `EnergyBuffer(capacity, maxIn, maxOut, onChange)`: public `capacity`, `maxIn`, `maxOut`, `energy`; `receive`, `extract`, `use`, `pushTo`, `pushToNeighbours` (shared evenly between neighbours that take energy), `permille`, `load` and `save`. The static hooks `EnergyBuffer.pusher`, `EnergyBuffer.probe` (simulated insert) and `EnergyBuffer.lookup` are installed by the loader. There are no cables.
@@ -764,22 +780,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.5`
+- Version: the library version, for example `1.0.0-alpha.6`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.5`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.6`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.6`
 
-1.0.0-alpha.5 is built for all ten targets. It changes the overvoltage default and adds `PartAliases` (see "Migrating from alpha.4"), so start the range at `1.0.0-alpha.5` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.6 is built for all ten targets. It adds the shared dolly (see "Migrating from alpha.5"). alpha.5 changed the overvoltage default and added `PartAliases` and milk (see "Migrating from alpha.4"). Start the range at `1.0.0-alpha.6` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -795,8 +811,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.5")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.5")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.6")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.6")
 }
 ```
 
@@ -810,8 +826,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.5,2.0)")
-            prefer("1.0.0-alpha.5")
+            strictly("[1.0.0-alpha.6,2.0)")
+            prefer("1.0.0-alpha.6")
         }
     })
 }
@@ -819,4 +835,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.5`: Maven orders `1.0.0-alpha.5` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.6`: Maven orders `1.0.0-alpha.6` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.

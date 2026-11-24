@@ -1,0 +1,42 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        //? if >=26.3 {
+        /*"recipes": "workshopcore:dolly"*/
+        //?} else {
+        "recipe": "workshopcore:dolly"
+        //?}
+      }
+    },
+    "has_carryable": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            //? if >=26.1 {
+            "items": "#workshopcore:dolly_carryable"
+            //?} else if >=1.21 {
+            /*"items": "#workshopcore:dolly_carryable"*/
+            //?} else {
+            /*"tag": "workshopcore:dolly_carryable"*/
+            //?}
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_carryable"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "workshopcore:dolly"
+    ]
+  }
+}

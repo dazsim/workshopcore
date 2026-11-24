@@ -52,10 +52,13 @@ final class NeoFeatures {
             CoreFluids.bind(() -> net.neoforged.neoforge.common.NeoForgeMod.MILK.get());
         }
         modBus.addListener((RegisterEvent e) -> {
-            e.register(Registries.DATA_COMPONENT_TYPE, h -> CoreComponents.register(h::register));
+            e.register(Registries.DATA_COMPONENT_TYPE, h -> {
+                CoreComponents.register(h::register);
+                com.workshopcraft.workshopcore.dolly.Dollies.registerComponents(h::register);
+            });
             e.register(Registries.ITEM, h -> {
                 CoreContent.registerItems(h::register);
-                for (Map.Entry<Identifier, Identifier> a : CoreContent.legacyAliases().entrySet()) {
+                for (Map.Entry<Identifier, Identifier> a : CoreContent.itemAliases().entrySet()) {
                     BuiltInRegistries.ITEM.addAlias(a.getKey(), a.getValue());
                 }
             });

@@ -57,7 +57,7 @@ final class ForgeFeatures {
     }
 
     static void remap(MissingMappingsEvent event) {
-        for (Map.Entry<ResourceLocation, ResourceLocation> a : CoreContent.legacyAliases().entrySet()) {
+        for (Map.Entry<ResourceLocation, ResourceLocation> a : CoreContent.itemAliases().entrySet()) {
             for (var mapping : event.getMappings(ForgeRegistries.Keys.ITEMS, a.getKey().getNamespace())) {
                 if (a.getKey().equals(mapping.getKey())) {
                     final Item to = ForgeRegistries.ITEMS.getValue(a.getValue());

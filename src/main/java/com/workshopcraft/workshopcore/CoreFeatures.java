@@ -22,9 +22,10 @@ public final class CoreFeatures {
     public static final Feature MACHINE_PARTS = new Feature("machine_parts");
     public static final Feature SM_LEGACY_ALIASES = new Feature("sm_legacy_aliases");
     public static final Feature MILK = new Feature("milk");
+    public static final Feature DOLLY = new Feature("dolly");
 
     private static final List<Feature> ALL = List.of(POWER_COUPLING_LV, POWER_COUPLING_MV, POWER_COUPLING_HV, GEARBOX, ENGINE,
-            MACHINE_PARTS, SM_LEGACY_ALIASES, MILK);
+            MACHINE_PARTS, SM_LEGACY_ALIASES, MILK, DOLLY);
 
     private CoreFeatures() {
     }
