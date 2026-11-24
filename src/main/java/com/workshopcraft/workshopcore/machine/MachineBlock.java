@@ -401,8 +401,14 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
     //?}
 
     private InteractionResult useItem(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand) {
-        if (interactions.isEmpty() || Screwdrivers.isScrewdriver(stack)) return Interactions.TRY_WITH_EMPTY_HAND;
+        if (Screwdrivers.isScrewdriver(stack)) return Interactions.TRY_WITH_EMPTY_HAND;
         if (!(level.getBlockEntity(base(state, pos)) instanceof MachineBlockEntity m)) return Interactions.TRY_WITH_EMPTY_HAND;
+        final FluidAccess tanks = m.tankAccess();
+        if (tanks != null && FluidTanks.isContainer(stack)) {
+            if (FluidTanks.useItem(level, pos, player, hand, tanks)) return InteractionResult.SUCCESS;
+            return InteractionResult.PASS;
+        }
+        if (interactions.isEmpty()) return Interactions.TRY_WITH_EMPTY_HAND;
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         for (MachineInteraction i : interactions) if (i.useItem(m, player, hand, stack)) return InteractionResult.SUCCESS;
         return Interactions.TRY_WITH_EMPTY_HAND;

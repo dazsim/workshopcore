@@ -4,6 +4,7 @@ import com.workshopcraft.workshopcore.CoreFeatures;
 import com.workshopcraft.workshopcore.CoreFeatures.Feature;
 import com.workshopcraft.workshopcore.Ids;
 import com.workshopcraft.workshopcore.machine.CoreParts;
+import com.workshopcraft.workshopcore.machine.PartAliases;
 import com.workshopcraft.workshopcore.machine.Finishes;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,11 +62,20 @@ public final class CoreContent {
             ITEMS.put(p.id(), item);
             ORDER.add(item);
         }
+        if (enabled.contains(CoreFeatures.SM_LEGACY_ALIASES)) {
+            for (Map.Entry<Identifier, Identifier> e : smLegacyAliases().entrySet()) {
+                PartAliases.register(e.getKey(), e.getValue());
+            }
+        }
     }
 
-    /** Old Simple Machines item id to Core id, when sm_legacy_aliases is enabled. */
+    /** Old Simple Machines item id to Core id, when sm_legacy_aliases is enabled. Used for item registry aliases. */
     public static Map<Identifier, Identifier> legacyAliases() {
         if (!CoreFeatures.enabled(CoreFeatures.SM_LEGACY_ALIASES)) return Map.of();
+        return smLegacyAliases();
+    }
+
+    private static Map<Identifier, Identifier> smLegacyAliases() {
         final Map<Identifier, Identifier> out = new LinkedHashMap<>();
         out.put(Ids.of(SM, "control_board"), CoreParts.CONTROL_BOARD.id());
         for (String f : Finishes.STANDARD) {
@@ -75,11 +85,9 @@ public final class CoreContent {
         return out;
     }
 
-    /** Maps a saved item id through the legacy aliases. */
+    /** Maps a saved part id through {@link PartAliases}, including Core's sm_legacy_aliases when that feature is on. */
     public static Identifier resolve(Identifier id) {
-        if (id == null || !SM.equals(id.getNamespace()) || BuiltInRegistries.ITEM.containsKey(id)) return id;
-        final Identifier to = legacyAliases().get(id);
-        return to != null ? to : id;
+        return PartAliases.resolve(id);
     }
 
     /** The workshopcore:feature resource condition: the feature is on, an optional item exists, an optional mod is absent. */

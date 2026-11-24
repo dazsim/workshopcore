@@ -150,6 +150,14 @@ public final class FluidTanks {
         return true;
     }
 
+    /** True if stack is a bucket or bottle {@link #useItem} would try to fill or empty. */
+    public static boolean isContainer(ItemStack held) {
+        if (held.isEmpty()) return false;
+        if (isWaterBottle(held) || held.is(Items.BUCKET) || held.is(Items.GLASS_BOTTLE)) return true;
+        final Fluid inBucket = Transfer.itemFluid.of(held);
+        return inBucket != null && inBucket != Fluids.EMPTY && held.getItem() == inBucket.getBucket();
+    }
+
     public static boolean isWaterBottle(ItemStack stack) {
         //? if >=1.20.5 {
         return stack.is(Items.POTION) && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER);

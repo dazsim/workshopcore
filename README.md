@@ -482,7 +482,7 @@ Package `com.workshopcraft.workshopcore.machine`. Workshop Core 1.0 adopts Simpl
 
 #### Feature requests
 
-Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`). On Fabric 1.21.1 and 1.20.1 the alias items get their models from a built-in resource pack (`workshopcore:sm_aliases`, always on), which Core adds only when it registers aliases.
+Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`). On Fabric 1.21.1 and 1.20.1 the alias items get their models from a built-in resource pack (`workshopcore:sm_aliases`, always on), which Core adds only when it registers aliases. When that feature is on, Core also remaps those ids in a machine or chassis's saved part lists as they load, on every loader (so a 2.2 world on Fabric no longer keeps `simplemachines:oak_worktop` in the block data and drops the stand-in on disassembly). Pickup of items still uses the loader aliases. `PartAliases.register(oldId, newId)` from mod init adds further remaps for saved part lists; `PartAliases.resolve(id)` is the lookup. Core registers the `sm_legacy_aliases` table itself, so Simple Machines does not need to register those ids.
 
 Declare them in metadata (preferred). Fabric, `fabric.mod.json`:
 
@@ -513,7 +513,7 @@ Tags: `#workshopcore:power_parts` (every power part) and `#workshopcore:drives/f
 
 - `ChassisBlock.builder(ChassisTier, Supplier<BlockEntityType<? extends ChassisBlockEntity>>).cores(names...).finishes(names...).build(props)`, or `.build(factory, props)` for subclasses. States: `step`, `facing`, optional `core` and `panel`.
 - `ChassisTier(String name, double speed, double storage)`, `ChassisTier.BASIC`.
-- `MachineCore.builder(id, Supplier<Block> machine)`: `.upgradeSlots(n)`, `.defaultDrive(Drive)`, `.accepts(Predicate<MachineUpgrade>)`, `.acceptsPower(Predicate<PowerPart>)`, `.upgradeRule(UpgradeRule)`, `.voltage(Voltage)` (the highest level the core supports: LV by default, MV or HV; NONE throws), `.overvoltage(Overvoltage)`, `.extras(MachineExtras)`. A power part fits only if its voltage is at or below the core's ("That power part is above this machine's voltage rating"); `acceptsPower(part)` checks both that and the predicate.
+- `MachineCore.builder(id, Supplier<Block> machine)`: `.upgradeSlots(n)`, `.defaultDrive(Drive)`, `.accepts(Predicate<MachineUpgrade>)`, `.acceptsPower(Predicate<PowerPart>)`, `.upgradeRule(UpgradeRule)`, `.voltage(Voltage)` (the highest level the core supports: LV by default, MV or HV; NONE throws), `.overvoltage(Overvoltage)` (BLOW or REFUSE; if omitted, the machine follows `CoreConfig.overvoltage()`), `.extras(MachineExtras)`. A power part fits only if its voltage is at or below the core's ("That power part is above this machine's voltage rating"); `acceptsPower(part)` checks both that and the predicate.
 - `MachineUpgrade.builder(id)`: `.extraHalfSteps(n)`, `.storageAdd(x)`, `.intakeAdd(x)`, `.capacityFloor(fe)`, `.drive(Drive)`, `.unique()`. Duplicates are allowed unless `unique()`; drive upgrades are always unique.
 - `ChassisBlock`: `coreProperty()` and `panelProperty()` return `Property<String>` (or null), `coreValues()`, `panelValues()`, `acceptsCore(MachineCore)`, `forMachine(block, tier)`.
 - `ChassisBlockEntity.extraData()`: a free compound saved as `extra`, for `MachineExtras`.
@@ -567,7 +567,7 @@ Fuel drives: `FuelDrive.builder().burn(Burn.VANILLA | WHILE_WORKING | UNTIL_FULL
 
 `Voltage.NONE/LV/MV/HV` (tiers -1..2, rates 0/1000/8000/64000 FE/t). Every core is rated (`MachineCore.builder(...).voltage(...)`, default LV); NONE is only for parts that carry no energy. A power part above the core's rating is refused at the power stage. The machine's working voltage (`voltage()`) is the fitted energy part's level, else the core's rating; a machine without energy (gearbox, engine) reports NONE and exposes no energy input at all, so no cable connects and it cannot be overvolted. `voltageRating(side)` and `voltageSent(side)` give the tier, or -1.
 
-Cables call `receiveAtVoltage(side, sentTier, amount, simulate)`. Above the working voltage the core's `Overvoltage` applies: `BLOW` (the default) calls `blow(level)`, which clears the contents and calls `Voltage.blow(level, pos)` (removes the block and explodes with power 2; terrain breaks only if `Voltage.breaksTerrain` says so, default no). `REFUSE` takes nothing, skips its work steps and shows `overvolted()` (and `MachineMenuData.overvoltage(data)`) until the supply drops. `overvolts(side, tier)` is the check on its own; `overvoltageHit()` applies the rule once.
+Cables call `receiveAtVoltage(side, sentTier, amount, simulate)`. Above the working voltage the core's `Overvoltage` applies: `BLOW` calls `blow(level)`, which clears the contents and calls `Voltage.blow(level, pos)` (removes the block and explodes with power 2; terrain breaks only if `Voltage.breaksTerrain` says so, default no). `REFUSE` takes nothing, skips its work steps and shows `overvolted()` (and `MachineMenuData.overvoltage(data)`) until the supply drops. `overvolts(side, tier)` is the check on its own; `overvoltageHit()` applies the rule once. A core that called `.overvoltage(BLOW)` or `.overvoltage(REFUSE)` keeps that choice. A core that left it unset, or a machine with no core, follows `CoreConfig.overvoltage()`.
 
 Core producers push at their own level: `pushEnergy` (each tick, to `energyOut` sides) goes through `receiveAtVoltage` for a Core machine next door, at its declared tier with no averaging.
 
@@ -589,8 +589,9 @@ Core reads `config/workshopcore-server.properties` when it loads, on every loade
 | --- | --- | --- | --- |
 | `foreignWindowSeconds` | 4 | 1-20 | Seconds of foreign energy averaged per side, and how long a new side goes unjudged |
 | `foreignHeadroomPercent` | 25 | 0-100 | Headroom on the 1000 (LV) and 8000 (MV) limits for that average |
+| `overvoltage` | BLOW | BLOW or REFUSE | Fallback for cores that have not set their own overvoltage rule. An invalid value is clamped to BLOW, with a log warning |
 
-From code: `CoreConfig.foreignWindowSeconds`, `CoreConfig.foreignHeadroomPercent`, `CoreConfig.load(dir)`.
+From code: `CoreConfig.foreignWindowSeconds`, `CoreConfig.foreignHeadroomPercent`, `CoreConfig.overvoltage()`, `CoreConfig.load(dir)`.
 
 
 #### Fluid tanks
@@ -625,7 +626,7 @@ FluidTanks.expose(() -> SINK_BE, (be, side) -> be.sides.on(be.tank, side));
 
 That registers `FluidStorage.SIDED` on Fabric, `Capabilities.Fluid.BLOCK` on NeoForge 26.x, `Capabilities.FluidHandler.BLOCK` on NeoForge 1.21.1 and `FLUID_HANDLER` (through `AttachCapabilitiesEvent`) on Forge 1.20.1. Return null for a side with no handler. `FluidTanks.find(be, side)` is what the loaders call. Only plain fluids go in or out (no NBT or components); Fabric amounts are converted at 81 droplets per mB.
 
-`FluidTanks.useItem(level, pos, player, hand, access)` is the optional bucket and bottle helper: a filled bucket or water bottle empties into the tank, an empty bucket or glass bottle fills from it (1000 and 250 mB), respecting the filter and `Io`. It returns true if the click was used and false (PASS, so the click falls through) on both sides when the tank can neither take from nor give to that container. The client predicts from the filter and `Io` only (`FluidTanks.accepts` and `FluidTanks.gives`); the server makes the move. An infinite tank only fills empty containers. `FluidAccess.drains(tank)` (default true; a `MachineTank` returns `io.drains()`) tells the client prediction which tanks may give. Call it from a `MachineInteraction` or your block's use method.
+`FluidTanks.useItem(level, pos, player, hand, access)` is the optional bucket and bottle helper: a filled bucket or water bottle empties into the tank, an empty bucket or glass bottle fills from it (1000 and 250 mB), respecting the filter and `Io`. It returns true if the click was used and false (PASS, so the click falls through) on both sides when the tank can neither take from nor give to that container. The client predicts from the filter and `Io` only (`FluidTanks.accepts` and `FluidTanks.gives`); the server makes the move. An infinite tank only fills empty containers. `FluidAccess.drains(tank)` (default true; a `MachineTank` returns `io.drains()`) tells the client prediction which tanks may give. `FluidTanks.isContainer(stack)` is true for the buckets and bottles it handles. A `MachineBlock` with tanks does this itself: a used container is consumed, a refused one returns PASS so vanilla bucket placement still runs (a full water bucket next to a still places water, as on a plain infinite water block). Call `useItem` from a `MachineInteraction` or your own block's use method when the block is not a `MachineBlock`, or when you need a custom handler.
 
 Menus: add `TankMenuData.of(access)` (or `machine.tankMenuData()`) on the server and a `SimpleContainerData(TankMenuData.count(tanks))` on the client. Five values per tank; read with `TankMenuData.fluid(data, tank)`, `amount`, `capacity` and `fill` (0..1).
 
@@ -687,6 +688,12 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - `MachineComponents` has a `fluids` type before `storageKey`. The 7 and 6 argument constructors still work and leave it null (tanks are then not kept on the item).
 - Loot: regenerate with `MachineLoot` so `workshopcore:fluids` is copied, or add it if you pass your own `--components`.
 - New: `MachineTank`, `FluidAccess`, `FluidSides`, `FluidTanks`, `TankMenuData`, `Assembly.tryFit`, `MachineMenuData.overvoltage`.
+
+#### Migrating from alpha.4
+
+- `MachineCore.builder(...).overvoltage(...)` is no longer BLOW when you leave it out. An unset core follows `CoreConfig.overvoltage()` (`overvoltage` in `config/workshopcore-server.properties`, default BLOW, or REFUSE). A core that calls `.overvoltage(BLOW)` or `.overvoltage(REFUSE)` keeps that choice even if the config changes. `CoreConfig.overvoltage()` is the public getter. An invalid config value is clamped to BLOW, with a log warning.
+- Saved machine and chassis part ids are remapped through `PartAliases` on load, on every loader, including when the old id is still a registered alias item (Fabric). With `sm_legacy_aliases` on, Core registers the Simple Machines control board, panels and worktop ids itself. For any other leftover id, call `PartAliases.register(oldId, newId)` from mod init.
+- A refused bucket or bottle on a `MachineBlock` with tanks now PASSes through to vanilla item use on both sides, so a full bucket can still place water next to a still. `MachineBlock` handles tanks itself; `FluidTanks.isContainer` is the bucket and bottle check.
 
 #### Energy and transfer
 
@@ -754,22 +761,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.4`
+- Version: the library version, for example `1.0.0-alpha.5`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.4`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.4`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.5`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.5`
 
-1.0.0-alpha.4 is built for all ten targets. It changes the alpha.3 voltage API (see "Migrating from alpha.3"), so start the range at `1.0.0-alpha.4` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.5 is built for all ten targets. It changes the overvoltage default and adds `PartAliases` (see "Migrating from alpha.4"), so start the range at `1.0.0-alpha.5` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -785,8 +792,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.4")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.4")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.5")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.5")
 }
 ```
 
@@ -800,8 +807,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.4,2.0)")
-            prefer("1.0.0-alpha.4")
+            strictly("[1.0.0-alpha.5,2.0)")
+            prefer("1.0.0-alpha.5")
         }
     })
 }
@@ -809,4 +816,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.4`: Maven orders `1.0.0-alpha.4` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.5`: Maven orders `1.0.0-alpha.5` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.

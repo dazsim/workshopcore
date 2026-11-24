@@ -82,8 +82,12 @@ public final class MachineCore {
         return voltage;
     }
 
+    /**
+     * What happens above the working voltage. A core that called {@link Builder#overvoltage} keeps that value;
+     * otherwise this follows {@link CoreConfig#overvoltage()}.
+     */
     public Overvoltage overvoltage() {
-        return overvoltage;
+        return overvoltage != null ? overvoltage : CoreConfig.overvoltage();
     }
 
     /** Extra data moved between chassis and machine, or null. */
@@ -109,7 +113,7 @@ public final class MachineCore {
         private Predicate<PowerPart> acceptsPower = p -> true;
         private UpgradeRule refusal;
         private Voltage voltage = Voltage.LV;
-        private Overvoltage overvoltage = Overvoltage.BLOW;
+        private Overvoltage overvoltage;
         private MachineExtras extras;
         private boolean keepEnergy;
 
@@ -152,8 +156,12 @@ public final class MachineCore {
             return this;
         }
 
-        /** What happens above the working voltage: BLOW (default, Simple Machines' rule) or REFUSE. */
+        /**
+         * What happens above the working voltage: BLOW or REFUSE. If this is not called, the machine follows
+         * {@link CoreConfig#overvoltage()} (BLOW unless the server config says REFUSE).
+         */
         public Builder overvoltage(Overvoltage overvoltage) {
+            if (overvoltage == null) throw new IllegalArgumentException("MachineCore " + id + ": overvoltage must be BLOW or REFUSE");
             this.overvoltage = overvoltage;
             return this;
         }

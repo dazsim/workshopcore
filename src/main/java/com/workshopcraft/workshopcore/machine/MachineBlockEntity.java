@@ -443,7 +443,7 @@ public abstract class MachineBlockEntity extends CompatContainerBlockEntity impl
 
     public Overvoltage overvoltage() {
         final MachineCore c = core();
-        return c != null ? c.overvoltage() : Overvoltage.BLOW;
+        return c != null ? c.overvoltage() : CoreConfig.overvoltage();
     }
 
     /** True if energy at sentTier on side is above the working voltage. */

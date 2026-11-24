@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Core's server settings, read from config/workshopcore-server.properties when the mod loads (written with defaults if
@@ -14,17 +16,25 @@ import java.util.Properties;
  */
 public final class CoreConfig {
     public static final String FILE = "workshopcore-server.properties";
+    private static final Logger LOG = LoggerFactory.getLogger("workshopcore");
 
     /** Window for judging foreign energy, in seconds (1-20). A side is not judged until its window has filled. */
     public static volatile int foreignWindowSeconds = 4;
     /** Headroom added to the LV and MV limits for foreign energy, in percent (0-100). */
     public static volatile int foreignHeadroomPercent = 25;
+    /** Fallback when a core has not set its own overvoltage rule. Default BLOW. */
+    private static volatile Overvoltage overvoltage = Overvoltage.BLOW;
 
     private CoreConfig() {
     }
 
     public static int foreignWindowTicks() {
         return foreignWindowSeconds * 20;
+    }
+
+    /** The server's overvoltage rule for cores that have not set their own. */
+    public static Overvoltage overvoltage() {
+        return overvoltage;
     }
 
     /** Reads dir/{@link #FILE}, clamping each value to its range, and writes the file back with every key. */
@@ -39,6 +49,7 @@ public final class CoreConfig {
         }
         foreignWindowSeconds = read(p, "foreignWindowSeconds", 4, 1, 20);
         foreignHeadroomPercent = read(p, "foreignHeadroomPercent", 25, 0, 100);
+        overvoltage = readOvervoltage(p);
         try {
             Files.createDirectories(dir);
             try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
@@ -47,6 +58,8 @@ public final class CoreConfig {
                 w.write("foreignWindowSeconds=" + foreignWindowSeconds + "\n");
                 w.write("# Headroom on the LV (1000) and MV (8000) limits for that average, in percent (0-100).\n");
                 w.write("foreignHeadroomPercent=" + foreignHeadroomPercent + "\n");
+                w.write("# What a machine does when fed above its voltage if the core has not set its own rule: BLOW or REFUSE.\n");
+                w.write("overvoltage=" + overvoltage.name() + "\n");
             }
         } catch (IOException ignored) {
         }
@@ -57,6 +70,17 @@ public final class CoreConfig {
             return Math.max(min, Math.min(max, Integer.parseInt(p.getProperty(key, "").trim())));
         } catch (NumberFormatException e) {
             return def;
+        }
+    }
+
+    private static Overvoltage readOvervoltage(Properties p) {
+        final String raw = p.getProperty("overvoltage", "").trim();
+        if (raw.isEmpty()) return Overvoltage.BLOW;
+        try {
+            return Overvoltage.valueOf(raw.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            LOG.warn("Invalid overvoltage '{}' in {}, using BLOW", raw, FILE);
+            return Overvoltage.BLOW;
         }
     }
 }
