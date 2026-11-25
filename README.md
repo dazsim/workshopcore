@@ -550,7 +550,7 @@ Dollies.register(TURBINE, new DollyCarryable() {
 ```
 
 
-Old `simplebarrels:dolly` items remap to `workshopcore:dolly`. On NeoForge this is a registry `addAlias`, so `/give simplebarrels:dolly` and items already in a world resolve to `workshopcore:dolly` when the old id is not registered. Fabric registers a hidden alias item under the old id (skipped if Simple Barrels still registers it). On Forge 1.20.1, Core calls `ForgeRegistry.addAlias` during item registration for the same effect, and still remaps missing ids in existing worlds and inventories through `MissingMappingsEvent`. It does not register an item in Simple Barrels' namespace. On 1.21.1 and 26.x, a loaded dolly's `simplebarrels:carried_block` component (`{block, data}`) is migrated to `workshopcore:carried_block` (`{block, state, data}`). On 1.20.1, the item NBT key `CarriedBlock` (`{Block, Data}`) is read and rewritten in Core's form (`{block, state, data}`).
+Old `simplebarrels:dolly` items remap to `workshopcore:dolly`. On NeoForge this is a registry `addAlias`, so `/give simplebarrels:dolly` and items already in a world resolve to `workshopcore:dolly` when the old id is not registered. Fabric registers a hidden alias item under the old id (skipped if Simple Barrels still registers it). On Forge 1.20.1, Core calls `ForgeRegistry.addAlias` during the item `RegisterEvent` (lowest priority, while the registry is unlocked) and binds the existing `workshopcore:dolly` holder under the old id so `/give` works, and still remaps missing ids in existing worlds and inventories through `MissingMappingsEvent`. It does not register an item in Simple Barrels' namespace. On 1.21.1 and 26.x, a loaded dolly's `simplebarrels:carried_block` component (`{block, data}`) is migrated to `workshopcore:carried_block` (`{block, state, data}`). On 1.20.1, the item NBT key `CarriedBlock` (`{Block, Data}`) is read and rewritten in Core's form (`{block, state, data}`).
 
 The recipe is shaped `I  / IS / III` (`I` is `#c:ingots/iron`, or `minecraft:iron_ingot` on 1.20.1; `S` is a stick), gated on the `dolly` feature. The recipe unlocks when the player has an item in `#workshopcore:dolly_carryable` (item tag). Core lists the vanilla chest items there; add your carryable items to the same item tag if you want the recipe to unlock from them.
 
@@ -767,24 +767,29 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - A loaded dolly renders the carried block. On 1.20.1 this is a `workshopcore:loaded` model override.
 - `Interactions.back` maps a subclass `InteractionResult` onto 1.20.5–1.21.1 `ItemInteractionResult`.
 - Fabric alias items (`simplebarrels:dolly` and Simple Machines legacy ids) resolve the target from the item registry at conversion time, and skip the swap if the target is still missing, instead of crashing.
-- Depend on `[1.0.0-alpha.10,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.7
 
 - The dolly item model now uses vanilla block textures so it no longer appears as a flat red placeholder in first person or on the hotbar: `minecraft:block/iron_block` for the frame and handle, `minecraft:block/smooth_stone` for the bed plate, and `minecraft:block/black_concrete` for the wheels. The particle texture is `minecraft:block/iron_block`.
-- Depend on `[1.0.0-alpha.10,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.8
 
 - A loaded dolly now applies the same item display transform to the carried block as the dolly model, so the block sits on the toe plate in third person, first person, GUI, ground, fixed and head.
-- Depend on `[1.0.0-alpha.10,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.9
 
 - `MachineBlock` now returns `InteractionResult.PASS` when the held item is a dolly (`Dollies.isDolly`, including `#workshopcore:dolly`), before screwdriver, bucket, menu or empty-hand handling. Vanilla then calls the dolly's `useOn`: a loaded dolly places against the clicked face, and an empty dolly picks up the machine if it is carryable. Pickup still works from either half of a two-block machine.
 - On 1.20.5-1.21.1 that `PASS` is mapped by `Interactions.item` to `ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION`, so the menu is not opened. Do not return `TRY_WITH_EMPTY_HAND`.
 - On Forge 1.20.1, `simplebarrels:dolly` is aliased to `workshopcore:dolly` with `ForgeRegistry.addAlias` (so `/give` and live lookups work) and remapped in existing worlds through `MissingMappingsEvent`. Core does not register an item in Simple Barrels' namespace, so there is no prefix warning if Simple Barrels 3.0.0 is also loaded. If Simple Barrels still registers the old id, the alias is skipped.
-- Depend on `[1.0.0-alpha.10,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
+
+#### Migrating from alpha.10
+
+- On Forge 1.20.1, `/give simplebarrels:dolly` now resolves to `workshopcore:dolly`. `ForgeRegistry.addAlias` alone does not update the vanilla holder map that commands use, so Core also binds the existing `workshopcore:dolly` holder under the old id during the item `RegisterEvent` (lowest priority, while the registry is still unlocked). It still does not register an item in Simple Barrels' namespace. `MissingMappingsEvent` remaps in existing worlds are unchanged. A skipped alias is logged once.
+- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
 
 #### Energy and transfer
 
@@ -852,22 +857,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.10`
+- Version: the library version, for example `1.0.0-alpha.11`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.10`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.10`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.11`
 
-1.0.0-alpha.10 is built for all ten targets. It keeps the alpha.8 textures and alpha.9 carried-block transforms, and lets a dolly place against or pick up a `MachineBlock` instead of opening the machine menu (see "Migrating from alpha.9"). Start the range at `1.0.0-alpha.10` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.11 is built for all ten targets. It keeps the alpha.10 MachineBlock dolly pass-through, and on Forge 1.20.1 `/give simplebarrels:dolly` now resolves to `workshopcore:dolly` (see "Migrating from alpha.10"). Start the range at `1.0.0-alpha.11` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -883,8 +888,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.10")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.10")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.11")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.11")
 }
 ```
 
@@ -898,8 +903,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.10,2.0)")
-            prefer("1.0.0-alpha.10")
+            strictly("[1.0.0-alpha.11,2.0)")
+            prefer("1.0.0-alpha.11")
         }
     })
 }
@@ -907,4 +912,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.10`: Maven orders `1.0.0-alpha.10` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.11`: Maven orders `1.0.0-alpha.11` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
