@@ -550,7 +550,7 @@ Dollies.register(TURBINE, new DollyCarryable() {
 ```
 
 
-Old `simplebarrels:dolly` items remap to `workshopcore:dolly`. On 1.21.1 and 26.x, a loaded dolly's `simplebarrels:carried_block` component (`{block, data}`) is migrated to `workshopcore:carried_block` (`{block, state, data}`). On 1.20.1, the item NBT key `CarriedBlock` (`{Block, Data}`) is read and rewritten in Core's form (`{block, state, data}`).
+Old `simplebarrels:dolly` items remap to `workshopcore:dolly`. On NeoForge this is a registry `addAlias`, so `/give simplebarrels:dolly` and items already in a world resolve to `workshopcore:dolly` when the old id is not registered. Fabric registers a hidden alias item under the old id (skipped if Simple Barrels still registers it). On Forge 1.20.1, Core calls `ForgeRegistry.addAlias` during item registration for the same effect, and still remaps missing ids in existing worlds and inventories through `MissingMappingsEvent`. It does not register an item in Simple Barrels' namespace. On 1.21.1 and 26.x, a loaded dolly's `simplebarrels:carried_block` component (`{block, data}`) is migrated to `workshopcore:carried_block` (`{block, state, data}`). On 1.20.1, the item NBT key `CarriedBlock` (`{Block, Data}`) is read and rewritten in Core's form (`{block, state, data}`).
 
 The recipe is shaped `I  / IS / III` (`I` is `#c:ingots/iron`, or `minecraft:iron_ingot` on 1.20.1; `S` is a stick), gated on the `dolly` feature. The recipe unlocks when the player has an item in `#workshopcore:dolly_carryable` (item tag). Core lists the vanilla chest items there; add your carryable items to the same item tag if you want the recipe to unlock from them.
 
@@ -783,6 +783,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 
 - `MachineBlock` now returns `InteractionResult.PASS` when the held item is a dolly (`Dollies.isDolly`, including `#workshopcore:dolly`), before screwdriver, bucket, menu or empty-hand handling. Vanilla then calls the dolly's `useOn`: a loaded dolly places against the clicked face, and an empty dolly picks up the machine if it is carryable. Pickup still works from either half of a two-block machine.
 - On 1.20.5-1.21.1 that `PASS` is mapped by `Interactions.item` to `ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION`, so the menu is not opened. Do not return `TRY_WITH_EMPTY_HAND`.
+- On Forge 1.20.1, `simplebarrels:dolly` is aliased to `workshopcore:dolly` with `ForgeRegistry.addAlias` (so `/give` and live lookups work) and remapped in existing worlds through `MissingMappingsEvent`. Core does not register an item in Simple Barrels' namespace, so there is no prefix warning if Simple Barrels 3.0.0 is also loaded. If Simple Barrels still registers the old id, the alias is skipped.
 - Depend on `[1.0.0-alpha.10,2.0)` and refresh dependencies.
 
 #### Energy and transfer

@@ -21,6 +21,7 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.forgespi.language.IModInfo;
 import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.ForgeRegistry;
 import net.minecraftforge.registries.MissingMappingsEvent;
 import net.minecraftforge.registries.RegisterEvent;
 
@@ -49,11 +50,25 @@ final class ForgeFeatures {
             CoreFluids.bind(() -> net.minecraftforge.common.ForgeMod.MILK.get());
         }
         CraftingHelper.register(Serializer.INSTANCE);
-        modBus.addListener((RegisterEvent e) -> e.register(ForgeRegistries.Keys.ITEMS, h -> CoreContent.registerItems(h::register)));
+        modBus.addListener((RegisterEvent e) -> e.register(ForgeRegistries.Keys.ITEMS, h -> {
+            CoreContent.registerItems(h::register);
+            aliasItems();
+        }));
         modBus.addListener((BuildCreativeModeTabContentsEvent e) -> {
             if (e.getTabKey() != CreativeModeTabs.INGREDIENTS) return;
             for (Item item : CoreContent.tabItems()) e.accept(item);
         });
+    }
+
+    /** Registry aliases so /give and lookups of old ids resolve to Core, if the old id is not already registered. */
+    static void aliasItems() {
+        if (!(ForgeRegistries.ITEMS instanceof ForgeRegistry<?> raw) || raw.isLocked()) return;
+        @SuppressWarnings("unchecked")
+        final ForgeRegistry<Item> registry = (ForgeRegistry<Item>) raw;
+        for (Map.Entry<ResourceLocation, ResourceLocation> a : CoreContent.itemAliases().entrySet()) {
+            if (registry.containsKey(a.getKey()) || !registry.containsKey(a.getValue())) continue;
+            registry.addAlias(a.getKey(), a.getValue());
+        }
     }
 
     static void remap(MissingMappingsEvent event) {
