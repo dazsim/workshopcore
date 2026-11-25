@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.workshopcraft.workshopcore.compat.CompatEntityBlock;
 import com.workshopcraft.workshopcore.compat.Interactions;
 import com.workshopcraft.workshopcore.compat.Players;
+import com.workshopcraft.workshopcore.dolly.Dollies;
 import com.workshopcraft.workshopcore.machine.internal.NameProperty;
 import com.workshopcraft.workshopcore.screwdriver.ScrewdriverContext;
 import com.workshopcraft.workshopcore.screwdriver.ScrewdriverResult;
@@ -401,6 +402,7 @@ public class MachineBlock extends CompatEntityBlock implements ScrewdriverTarget
     //?}
 
     private InteractionResult useItem(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand) {
+        if (Dollies.isDolly(stack)) return InteractionResult.PASS;
         if (Screwdrivers.isScrewdriver(stack)) return Interactions.TRY_WITH_EMPTY_HAND;
         if (!(level.getBlockEntity(base(state, pos)) instanceof MachineBlockEntity m)) return Interactions.TRY_WITH_EMPTY_HAND;
         final FluidAccess tanks = m.tankAccess();
