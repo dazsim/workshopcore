@@ -31,7 +31,7 @@ public final class CoreMaterials {
     public static final Identifier RAW_URANIUM_BLOCK_ID = id("raw_uranium_block");
     public static final Identifier URANIUM_BLOCK_ID = id("uranium_block");
     public static final Identifier SALT_ID = id("salt");
-    public static final Identifier SALT_ALIAS = Ids.of("morefoods", "item_salt");
+    public static final Identifier SALT_ALIAS = Ids.of("morefood", "item_salt");
 
     private static final List<Item> ITEMS = new ArrayList<>();
     private static Block uraniumOre;
@@ -78,7 +78,7 @@ public final class CoreMaterials {
         }
     }
 
-    /** {@code morefoods:item_salt} when the salt feature is on. */
+    /** {@code morefood:item_salt} when the salt feature is on. */
     public static Map<Identifier, Identifier> aliases() {
         if (!FeatureState.enabled(CoreFeatures.SALT)) return Map.of();
         Map<Identifier, Identifier> out = new LinkedHashMap<>();
