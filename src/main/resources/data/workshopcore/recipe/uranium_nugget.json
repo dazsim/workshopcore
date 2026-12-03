@@ -1,0 +1,31 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "workshopcore:feature",
+      "feature": "uranium"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "workshopcore:feature",
+      "feature": "uranium"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    //? if >=26.1 {
+    "workshopcore:uranium_ingot"
+    //?} else {
+    /*{ "item": "workshopcore:uranium_ingot" }*/
+    //?}
+  ],
+  "result": {
+    //? if >=1.20.5 {
+    "id": "workshopcore:uranium_nugget",
+    //?} else {
+    /*"item": "workshopcore:uranium_nugget",*/
+    //?}
+    "count": 9
+  }
+}

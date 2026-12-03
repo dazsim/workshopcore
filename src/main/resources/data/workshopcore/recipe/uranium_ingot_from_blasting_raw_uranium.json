@@ -1,0 +1,33 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "workshopcore:feature",
+      "feature": "uranium"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "workshopcore:feature",
+      "feature": "uranium"
+    }
+  ],
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 0.7,
+  "group": "uranium_ingot",
+  "ingredient": 
+    //? if >=26.1 {
+    "workshopcore:raw_uranium"
+    //?} else {
+    /*{ "item": "workshopcore:raw_uranium" }*/
+    //?}
+    ,
+  "result": {
+    //? if >=1.20.5 {
+    "id": "workshopcore:uranium_ingot"
+    //?} else {
+    /*"item": "workshopcore:uranium_ingot"*/
+    //?}
+  }
+}

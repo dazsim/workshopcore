@@ -10,6 +10,7 @@ import com.workshopcraft.workshopcore.machine.CoreFluids;
 import com.workshopcraft.workshopcore.machine.internal.CoreComponents;
 import com.workshopcraft.workshopcore.machine.internal.CoreContent;
 import com.workshopcraft.workshopcore.machine.internal.FeatureState;
+import com.workshopcraft.workshopcore.radiation.Radiation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -56,12 +57,15 @@ final class NeoFeatures {
                 CoreComponents.register(h::register);
                 com.workshopcraft.workshopcore.dolly.Dollies.registerComponents(h::register);
             });
+            e.register(Registries.BLOCK, h -> CoreContent.registerBlocks(h::register));
             e.register(Registries.ITEM, h -> {
                 CoreContent.registerItems(h::register);
                 for (Map.Entry<Identifier, Identifier> a : CoreContent.itemAliases().entrySet()) {
                     BuiltInRegistries.ITEM.addAlias(a.getKey(), a.getValue());
                 }
             });
+            e.register(Registries.MOB_EFFECT, h -> Radiation.register(h::register));
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, h -> Radiation.registerAttachment(h::register));
             e.register(NeoForgeRegistries.Keys.CONDITION_CODECS, h -> h.register(CONDITION, Condition.CODEC));
         });
         modBus.addListener((BuildCreativeModeTabContentsEvent e) -> {

@@ -79,7 +79,7 @@ tasks {
         }
         if (sc.current.parsed < "1.21") {
             exclude("assets/workshopcore/items/**", "data/*/recipe/**", "data/*/advancement/**",
-                "data/*/tags/item/**", "data/*/tags/block/**")
+                "data/*/tags/item/**", "data/*/tags/block/**", "data/*/loot_table/**")
         }
         exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
         if (!modern && sc.current.parsed >= "1.21") {

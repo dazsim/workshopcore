@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        //? if >=26.3 {
+        /*"recipes": "workshopcore:salt_from_smelting_water_bucket"*/
+        //?} else {
+        "recipe": "workshopcore:salt_from_smelting_water_bucket"
+        //?}
+      }
+    },
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            //? if >=1.21 {
+            "items": "minecraft:water_bucket"
+            //?} else {
+            /*"items": ["minecraft:water_bucket"]*/
+            //?}
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_item"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "workshopcore:salt_from_smelting_water_bucket"
+    ]
+  }
+}

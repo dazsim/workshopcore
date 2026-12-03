@@ -11,6 +11,7 @@ import com.workshopcraft.workshopcore.machine.internal.AliasItem;
 import com.workshopcraft.workshopcore.machine.internal.StillMilk;
 import com.workshopcraft.workshopcore.machine.internal.CoreContent;
 import com.workshopcraft.workshopcore.machine.internal.FeatureState;
+import com.workshopcraft.workshopcore.radiation.Radiation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,8 @@ public final class FabricFeatures {
         com.workshopcraft.workshopcore.machine.internal.CoreComponents.register((id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type));
         com.workshopcraft.workshopcore.dolly.Dollies.registerComponents((id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type));
         //?}
+        Radiation.register((id, effect) -> Registry.register(BuiltInRegistries.MOB_EFFECT, id, effect));
+        CoreContent.registerBlocks((id, block) -> Registry.register(BuiltInRegistries.BLOCK, id, block));
         CoreContent.registerItems((id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item));
         boolean aliased = false;
         for (Map.Entry<Identifier, Identifier> e : CoreContent.itemAliases().entrySet()) {

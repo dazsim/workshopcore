@@ -1,0 +1,32 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "workshopcore:feature",
+      "feature": "salt"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "workshopcore:feature",
+      "feature": "salt"
+    }
+  ],
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "cookingtime": 200,
+  "experience": 0.1,
+  "ingredient": 
+    //? if >=26.1 {
+    "minecraft:water_bucket"
+    //?} else {
+    /*{ "item": "minecraft:water_bucket" }*/
+    //?}
+    ,
+  "result": {
+    //? if >=1.20.5 {
+    "id": "workshopcore:salt"
+    //?} else {
+    /*"item": "workshopcore:salt"*/
+    //?}
+  }
+}

@@ -5,6 +5,7 @@ import com.workshopcraft.workshopcore.CoreFeatures.Feature;
 import com.workshopcraft.workshopcore.Ids;
 import com.workshopcraft.workshopcore.machine.CoreParts;
 import com.workshopcraft.workshopcore.dolly.Dollies;
+import com.workshopcraft.workshopcore.material.CoreMaterials;
 import com.workshopcraft.workshopcore.machine.PartAliases;
 import com.workshopcraft.workshopcore.machine.Finishes;
 import java.util.ArrayList;
@@ -68,6 +69,11 @@ public final class CoreContent {
         return Collections.unmodifiableList(ORDER);
     }
 
+    /** Freezes feature requests, then registers enabled blocks (uranium ores and storage). */
+    public static void registerBlocks(BiConsumer<Identifier, net.minecraft.world.level.block.Block> registry) {
+        CoreMaterials.registerBlocks(registry);
+    }
+
     /** Freezes feature requests, then registers every enabled part. */
     public static void registerItems(BiConsumer<Identifier, Item> registry) {
         final Set<Feature> enabled = FeatureState.freeze();
@@ -82,6 +88,10 @@ public final class CoreContent {
             Dollies.registerItem(registry);
             ITEMS.put(Dollies.ITEM_ID, Dollies.item());
             ORDER.add(Dollies.item());
+        }
+        CoreMaterials.registerItems(registry);
+        for (Item item : CoreMaterials.tabItems()) {
+            if (!ORDER.contains(item)) ORDER.add(item);
         }
         if (enabled.contains(CoreFeatures.SM_LEGACY_ALIASES)) {
             for (Map.Entry<Identifier, Identifier> e : smLegacyAliases().entrySet()) {
@@ -100,6 +110,7 @@ public final class CoreContent {
     public static Map<Identifier, Identifier> itemAliases() {
         final Map<Identifier, Identifier> out = new LinkedHashMap<>(legacyAliases());
         out.putAll(Dollies.aliases());
+        out.putAll(CoreMaterials.aliases());
         return out;
     }
 

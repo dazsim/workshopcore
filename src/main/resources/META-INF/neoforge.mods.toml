@@ -21,7 +21,5 @@ versionRange = "${minecraft}"
 ordering = "NONE"
 side = "BOTH"
 
-//? if <26.1 {
 [[mixins]]
 config = "workshopcore.mixins.json"
-//?}

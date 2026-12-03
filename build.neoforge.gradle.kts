@@ -18,9 +18,7 @@ val requiredJava = when {
 
 sourceSets.main {
     java.exclude("com/workshopcraft/workshopcore/fabric/**", "com/workshopcraft/workshopcore/forge/**")
-    if (modern) {
-        java.exclude("com/workshopcraft/workshopcore/mixin/**")
-    } else {
+    if (!modern) {
         java.exclude("com/workshopcraft/workshopcore/neoforge/BackdropSkybox.java")
     }
     if (!modern) applyOverlays(rootProject.file("."), overlayChain(mc, "neoforge"))
@@ -68,7 +66,6 @@ tasks {
         inputs.properties(props)
         filesMatching("META-INF/neoforge.mods.toml") { expand(props) }
         exclude("fabric.mod.json", "META-INF/mods.toml", "workshopcore.accesswidener", "resourcepacks/**")
-        if (modern) exclude("workshopcore.mixins.json")
         if (!modern && sc.current.parsed >= "1.21") {
             filesMatching("data/*/recipe/**") { filter(Recipes121::class.java) }
         }

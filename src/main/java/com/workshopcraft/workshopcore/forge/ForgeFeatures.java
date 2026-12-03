@@ -6,6 +6,7 @@ import com.workshopcraft.workshopcore.WorkshopCore;
 import com.workshopcraft.workshopcore.machine.CoreFluids;
 import com.workshopcraft.workshopcore.machine.internal.CoreContent;
 import com.workshopcraft.workshopcore.machine.internal.FeatureState;
+import com.workshopcraft.workshopcore.radiation.Radiation;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +60,11 @@ final class ForgeFeatures {
             CoreFluids.bind(() -> net.minecraftforge.common.ForgeMod.MILK.get());
         }
         CraftingHelper.register(Serializer.INSTANCE);
-        modBus.addListener((RegisterEvent e) -> e.register(ForgeRegistries.Keys.ITEMS, h -> CoreContent.registerItems(h::register)));
+        modBus.addListener((RegisterEvent e) -> {
+            e.register(ForgeRegistries.Keys.BLOCKS, h -> CoreContent.registerBlocks(h::register));
+            e.register(ForgeRegistries.Keys.ITEMS, h -> CoreContent.registerItems(h::register));
+            e.register(ForgeRegistries.Keys.MOB_EFFECTS, h -> Radiation.register(h::register));
+        });
         modBus.addListener(EventPriority.LOWEST, (RegisterEvent e) -> e.register(ForgeRegistries.Keys.ITEMS, h -> aliasItems()));
         modBus.addListener((BuildCreativeModeTabContentsEvent e) -> {
             if (e.getTabKey() != CreativeModeTabs.INGREDIENTS) return;

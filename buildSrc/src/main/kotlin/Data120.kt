@@ -28,14 +28,40 @@ abstract class Data120 : DefaultTask() {
         "advancement/" to "advancements/",
         "tags/item/" to "tags/items/",
         "tags/block/" to "tags/blocks/",
+        "loot_table/" to "loot_tables/",
     )
 
     @Suppress("UNCHECKED_CAST")
     private fun obj(o: Any?) = o as MutableMap<String, Any?>
 
+    private val cToForge = mapOf(
+        "ingots/iron" to "ingots/iron",
+        "ingots/uranium" to "ingots/uranium",
+        "nuggets/uranium" to "nuggets/uranium",
+        "ores/uranium" to "ores/uranium",
+        "raw_materials/uranium" to "raw_materials/uranium",
+        "storage_blocks/uranium" to "storage_blocks/uranium",
+        "dusts/salt" to "dusts/salt",
+    )
+    private val cToFabricOld = mapOf(
+        "ingots/iron" to "iron_ingots",
+        "ingots/uranium" to "uranium_ingots",
+        "nuggets/uranium" to "uranium_nuggets",
+        "ores/uranium" to "uranium_ores",
+        "raw_materials/uranium" to "raw_uranium",
+        "storage_blocks/uranium" to "uranium_blocks",
+    )
+
     private fun mapTag(tag: String): String {
-        if (tag != "c:ingots/iron") return tag
-        return if (forge.get()) "forge:ingots/iron" else "c:iron_ingots"
+        if (!tag.startsWith("c:")) return tag
+        val path = tag.substring(2)
+        return if (forge.get()) {
+            val mapped = cToForge[path] ?: return tag
+            "forge:$mapped"
+        } else {
+            val mapped = cToFabricOld[path] ?: return tag
+            "c:$mapped"
+        }
     }
 
     private fun ingredient(v: Any?): Any? {
@@ -144,16 +170,52 @@ abstract class Data120 : DefaultTask() {
             val optionals = when (path) {
                 "ingots/iron" -> listOf("#forge:ingots/iron", "#c:iron_ingots")
                 "iron_ingots" -> listOf("#forge:ingots/iron", "#c:ingots/iron")
+                "ingots/uranium" -> listOf("#forge:ingots/uranium", "#c:uranium_ingots")
+                "uranium_ingots" -> listOf("#forge:ingots/uranium", "#c:ingots/uranium")
+                "nuggets/uranium" -> listOf("#forge:nuggets/uranium", "#c:uranium_nuggets")
+                "uranium_nuggets" -> listOf("#forge:nuggets/uranium", "#c:nuggets/uranium")
+                "ores/uranium" -> listOf("#forge:ores/uranium", "#c:uranium_ores")
+                "uranium_ores" -> listOf("#forge:ores/uranium", "#c:ores/uranium")
+                "raw_materials/uranium" -> listOf("#forge:raw_materials/uranium", "#c:raw_uranium")
+                "raw_uranium" -> listOf("#forge:raw_materials/uranium", "#c:raw_materials/uranium")
+                "storage_blocks/uranium" -> listOf("#forge:storage_blocks/uranium", "#c:uranium_blocks")
+                "uranium_blocks" -> listOf("#forge:storage_blocks/uranium", "#c:storage_blocks/uranium")
+                "dusts/salt" -> listOf("#forge:dusts/salt", "#c:salt")
+                "salt" -> listOf("#forge:dusts/salt", "#c:dusts/salt")
                 "tools/screwdriver" -> listOf("#forge:tools/screwdriver")
                 else -> emptyList()
             }
-            for (t in optionals) {
-                if (t !in vals && vals.none { it is Map<*, *> && it["id"] == t }) {
-                    vals.add(linkedMapOf("id" to t, "required" to false))
+            for (alias in optionals) {
+                if (alias !in vals && vals.none { it is Map<*, *> && it["id"] == alias }) {
+                    vals.add(linkedMapOf("id" to alias, "required" to false))
                 }
             }
             write(target, linkedMapOf("replace" to false, "values" to vals))
+            if (forge.get()) {
+                val forgePath = cToForge[path]
+                if (forgePath != null) {
+                    write(File(data, "forge/tags/items/$forgePath.json"), linkedMapOf("replace" to false, "values" to vals))
+                }
+            } else {
+                val oldPath = cToFabricOld[path]
+                if (oldPath != null && oldPath != path) {
+                    write(File(data, "c/tags/items/$oldPath.json"), linkedMapOf("replace" to false, "values" to vals))
+                }
+            }
         }
-        logger.info("Data120: ${done.size} files, ${usedC.size} c tags")
+        File(data, "c/tags/items").takeIf { it.isDirectory }?.walkTopDown()?.filter { it.isFile }?.forEach { file ->
+            val path = file.relativeTo(File(data, "c/tags/items")).invariantSeparatorsPath.removeSuffix(".json")
+            if (path in usedC) return@forEach
+            @Suppress("UNCHECKED_CAST")
+            val parsed = (JsonSlurper().parse(file) as Map<*, *>)["values"] as List<*>
+            if (forge.get()) {
+                val forgePath = cToForge[path]
+                if (forgePath != null) write(File(data, "forge/tags/items/$forgePath.json"), linkedMapOf("replace" to false, "values" to parsed))
+            } else {
+                val oldPath = cToFabricOld[path]
+                if (oldPath != null && oldPath != path) write(File(data, "c/tags/items/$oldPath.json"), linkedMapOf("replace" to false, "values" to parsed))
+            }
+        }
+                logger.info("Data120: ${done.size} files, ${usedC.size} c tags")
     }
 }

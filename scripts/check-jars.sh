@@ -52,12 +52,7 @@ def target_java(mc: str) -> int:
     raise SystemExit(f"unknown minecraft version in jar name: {mc}")
 
 def needs_mixins(loader: str, mc: str) -> bool:
-    if loader == "fabric":
-        return True
-    if loader == "forge":
-        return True
-    # NeoForge 26.x uses native hooks, not mixins
-    return not mc.startswith("26")
+    return True
 
 def parse_jar_name(path: Path):
     m = JAR_NAME.search(path.name)
@@ -159,9 +154,6 @@ def check_jar(path: Path) -> list[str]:
                         errors.append(f"{toml_name} is missing a [[mixins]] entry for workshopcore.mixins.json")
             if found and "workshopcore.mixins.json" not in names:
                 errors.append("loader metadata points at workshopcore.mixins.json, but it is not in the jar")
-        else:
-            if "workshopcore.mixins.json" in names:
-                errors.append("26.x NeoForge jar should not ship workshopcore.mixins.json")
 
         if loader == "forge":
             meta = read_zip(zf, "pack.mcmeta")

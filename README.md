@@ -483,7 +483,7 @@ Package `com.workshopcraft.workshopcore.machine`. Workshop Core 1.0 adopts Simpl
 
 #### Feature requests
 
-Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`), `milk` (the shared milk fluid) and `dolly` (the shared dolly).  On Fabric 1.21.1 and 1.20.1 the alias items get their models from a built-in resource pack (`workshopcore:sm_aliases`, always on), which Core adds only when it registers aliases. When that feature is on, Core also remaps those ids in a machine or chassis's saved part lists as they load, on every loader (so a 2.2 world on Fabric no longer keeps `simplemachines:oak_worktop` in the block data and drops the stand-in on disassembly). Pickup of items still uses the loader aliases. `PartAliases.register(oldId, newId)` from mod init adds further remaps for saved part lists; `PartAliases.resolve(id)` is the lookup. Core registers the `sm_legacy_aliases` table itself, so Simple Machines does not need to register those ids.
+Core registers no shared item, recipe, loot entry or tab entry unless some mod asks for its feature. Features (`CoreFeatures`): `power_coupling_lv`, `power_coupling_mv`, `power_coupling_hv`, `gearbox`, `engine`, `machine_parts` (control board, the 31 panels and 31 worktops) and `sm_legacy_aliases` (maps `simplemachines:control_board`, `*_panels` and `*_worktop` to the Core ids; implies `machine_parts`), `milk` (the shared milk fluid), `dolly` (the shared dolly), `uranium` (ore, raw, ingot, nugget and storage blocks) and `salt` (`workshopcore:salt`).  On Fabric 1.21.1 and 1.20.1 the alias items get their models from a built-in resource pack (`workshopcore:sm_aliases`, always on), which Core adds only when it registers aliases. When that feature is on, Core also remaps those ids in a machine or chassis's saved part lists as they load, on every loader (so a 2.2 world on Fabric no longer keeps `simplemachines:oak_worktop` in the block data and drops the stand-in on disassembly). Pickup of items still uses the loader aliases. `PartAliases.register(oldId, newId)` from mod init adds further remaps for saved part lists; `PartAliases.resolve(id)` is the lookup. Core registers the `sm_legacy_aliases` table itself, so Simple Machines does not need to register those ids.
 
 Declare them in metadata (preferred). Fabric, `fabric.mod.json`:
 
@@ -556,6 +556,14 @@ The recipe is shaped `I  / IS / III` (`I` is `#c:ingots/iron`, or `minecraft:iro
 
 For Simple Barrels 3.0 to drop its own dolly: request the `dolly` feature in metadata, and do not register `simplebarrels:dolly`, `simplebarrels:carried_block`, the old recipe or its advancement. Tag every barrel in `#workshopcore:dolly_carryable` (block tag), including the fluid barrels (`copper_fluid_barrel` 16000 mB, `iron_fluid_barrel` 64000 mB, `steel_fluid_barrel` 256000 mB, 26.1 only). Add the barrel items to the `#workshopcore:dolly_carryable` item tag. In `BarrelBlock` (and `FluidBarrelBlock`) PASS when the held item is in `#workshopcore:dolly`, or sneak pickup never reaches the dolly and an empty barrel will swallow it. If the default empty-before-remove is not enough for a fluid barrel, register a `DollyCarryable` that clears the tank after capture. Leave the barrel block-entity format alone; Core copies it through and reloads it. Do not keep a second dolly recipe.
 
+
+`uranium` registers `workshopcore:uranium_ore`, `deepslate_uranium_ore`, `raw_uranium`, `uranium_ingot`, `uranium_nugget`, `raw_uranium_block` and `uranium_block`. Ores drop raw uranium (silk touch keeps the ore) and need a stone pickaxe. Core does not add worldgen; consumers own oregen and loot. Recipes: smelt or blast ores and raw uranium to an ingot (0.7 XP), 9 nuggets to an ingot and back, 9 ingots to a block and back, 9 raw to a raw block and back. Tags on 26.x and 1.21.1 are `#c:ores/uranium`, `#c:raw_materials/uranium`, `#c:ingots/uranium`, `#c:nuggets/uranium`, `#c:storage_blocks/uranium` and `#c:storage_blocks/raw_uranium`. On 1.20.1 Forge those become `#forge:...`; on 1.20.1 Fabric Core also emits the older `#c:uranium_ores`, `#c:uranium_ingots`, `#c:uranium_nuggets`, `#c:raw_uranium` and `#c:uranium_blocks` names.
+
+`salt` registers `workshopcore:salt`, tagged as `#c:dusts/salt` and `#c:salt` (on 1.20.1 Forge, `#forge:dusts/salt`). `morefoods:item_salt` aliases to `workshopcore:salt` the same way as `simplebarrels:dolly` (Fabric alias item if the old id is free, NeoForge `addAlias`, and on Forge 1.20.1 `addAlias` plus the holder bind so `/give` works, plus `MissingMappingsEvent`). A water bucket in a furnace (not a blast furnace or smoker) smelts to salt. Vanilla furnaces do not return a crafting remainder on the input, so Core places the empty bucket in the fuel slot when that slot can hold it (a hopper below already pulls empty buckets from fuel, the same as a lava bucket). If the fuel slot is occupied, the empty bucket sits in a hidden remainder that a hopper below also pulls, is given to the player when they take the salt from the result, and is dropped if the furnace is broken. Leaving the empty bucket in the input would stall a hopper-fed furnace, and a "salt bucket" item would be a worse leftover, so those were not used.
+
+Radiation is always on (not a feature key). `Radiation.apply(entity, ticks, amplifier)` or `Radiation.apply(entity, ticks, amplifier, profileId)` gives the entity the `workshopcore:radiation` effect and stores a `RadiationProfile` on the entity (it survives save and load). If no profile is given, `workshopcore:default` is used. If several sources apply, the last profile wins, and amplifier and duration keep the higher or longer value the vanilla way. `Radiation.profile(entity)` returns the stored profile. Register more profiles with `RadiationProfiles.register(id, profile)` and an immutable `RadiationProfile.builder()`. Core also ships `workshopcore:none`, which applies the effect with no Core symptoms so a consumer can do its own.
+
+The default profile (all values scale with effect level unless noted) is: `-2` max health per level as an attribute modifier while the effect is active (removed when it ends, and never reduces max health below 1 heart), natural food regen multiplied by `0.5` at level I (`pow(0.5, level)` at higher levels), a 15% chance every 10 seconds of nausea lasting 8 seconds at level I, and `0.5` radiation damage every 30 seconds per level that will not drop health below half a heart. Damage uses the datapack type `workshopcore:radiation` (death message "succumbed to radiation"). Milk does not clear the effect. Behaviour is server-side only. `config/workshopcore-server.properties` has `radiationMultiplier` (default `1.0`, range 0 to 10) which scales Core damage and the max-health reduction.
 
 `CoreParts.GEARBOX.get()` (and the other `CoreParts` holders) throws an error naming the feature when it is not enabled. Gated recipes carry a `workshopcore:feature` condition (`neoforge:conditions` / Forge `conditions`, and a Fabric resource condition), with optional `item` (only if that item exists) and `unless_mod` fields. Mods can use the same condition in their own data.
 
@@ -767,29 +775,37 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 - A loaded dolly renders the carried block. On 1.20.1 this is a `workshopcore:loaded` model override.
 - `Interactions.back` maps a subclass `InteractionResult` onto 1.20.5–1.21.1 `ItemInteractionResult`.
 - Fabric alias items (`simplebarrels:dolly` and Simple Machines legacy ids) resolve the target from the item registry at conversion time, and skip the swap if the target is still missing, instead of crashing.
-- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.12,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.7
 
 - The dolly item model now uses vanilla block textures so it no longer appears as a flat red placeholder in first person or on the hotbar: `minecraft:block/iron_block` for the frame and handle, `minecraft:block/smooth_stone` for the bed plate, and `minecraft:block/black_concrete` for the wheels. The particle texture is `minecraft:block/iron_block`.
-- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.12,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.8
 
 - A loaded dolly now applies the same item display transform to the carried block as the dolly model, so the block sits on the toe plate in third person, first person, GUI, ground, fixed and head.
-- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.12,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.9
 
 - `MachineBlock` now returns `InteractionResult.PASS` when the held item is a dolly (`Dollies.isDolly`, including `#workshopcore:dolly`), before screwdriver, bucket, menu or empty-hand handling. Vanilla then calls the dolly's `useOn`: a loaded dolly places against the clicked face, and an empty dolly picks up the machine if it is carryable. Pickup still works from either half of a two-block machine.
 - On 1.20.5-1.21.1 that `PASS` is mapped by `Interactions.item` to `ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION`, so the menu is not opened. Do not return `TRY_WITH_EMPTY_HAND`.
 - On Forge 1.20.1, `simplebarrels:dolly` is aliased to `workshopcore:dolly` with `ForgeRegistry.addAlias` (so `/give` and live lookups work) and remapped in existing worlds through `MissingMappingsEvent`. Core does not register an item in Simple Barrels' namespace, so there is no prefix warning if Simple Barrels 3.0.0 is also loaded. If Simple Barrels still registers the old id, the alias is skipped.
-- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.12,2.0)` and refresh dependencies.
 
 #### Migrating from alpha.10
 
 - On Forge 1.20.1, `/give simplebarrels:dolly` now resolves to `workshopcore:dolly`. `ForgeRegistry.addAlias` alone does not update the vanilla holder map that commands use, so Core also binds the existing `workshopcore:dolly` holder under the old id during the item `RegisterEvent` (lowest priority, while the registry is still unlocked). It still does not register an item in Simple Barrels' namespace. `MissingMappingsEvent` remaps in existing worlds are unchanged. A skipped alias is logged once.
-- Depend on `[1.0.0-alpha.11,2.0)` and refresh dependencies.
+- Depend on `[1.0.0-alpha.12,2.0)` and refresh dependencies.
+
+
+#### Migrating from alpha.11
+
+- New optional features `uranium` and `salt`. Request them in metadata like `dolly`. See Feature requests for items, recipes, tags and the salt furnace remainder.
+- `morefoods:item_salt` aliases to `workshopcore:salt` when `salt` is on, including the Forge 1.20.1 holder bind so `/give` works. Core does not register an item in More Foods' namespace.
+- Always-on radiation API: `Radiation.apply`, `Radiation.profile`, `RadiationProfiles.register`, default and none profiles. See Feature requests.
+- Depend on `[1.0.0-alpha.12,2.0)` and refresh dependencies.
 
 #### Energy and transfer
 
@@ -857,22 +873,22 @@ Builds are published to the local Maven folder `/workspace/mods/workshopcore-mav
 
 - Group: `com.workshopcraft.workshopcore`
 - Artifact id: `workshopcore-<loader>-<minecraft>`
-- Version: the library version, for example `1.0.0-alpha.11`
+- Version: the library version, for example `1.0.0-alpha.12`
 
 Loaders are `fabric`, `neoforge` or `forge`. Pick the artifact that matches your game version and loader:
 
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.11`
-- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.11`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.21.1:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-1.21.1:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-1.20.1:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-forge-1.20.1:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.2:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.2:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-fabric-26.3:1.0.0-alpha.12`
+- `com.workshopcraft.workshopcore:workshopcore-neoforge-26.3:1.0.0-alpha.12`
 
-1.0.0-alpha.11 is built for all ten targets. It keeps the alpha.10 MachineBlock dolly pass-through, and on Forge 1.20.1 `/give simplebarrels:dolly` now resolves to `workshopcore:dolly` (see "Migrating from alpha.10"). Start the range at `1.0.0-alpha.11` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
+1.0.0-alpha.12 is built for all ten targets. It adds the optional `uranium` and `salt` features and the always-on radiation API (see "Migrating from alpha.11"). Start the range at `1.0.0-alpha.12` once you move to it. 0.8.0 stays available for mods that have not moved to the 1.0 machine API.
 
 Repository:
 
@@ -888,8 +904,8 @@ repositories {
 
 ```kotlin
 dependencies {
-    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.11")
-    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.11")
+    modImplementation("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.12")
+    include("com.workshopcraft.workshopcore:workshopcore-fabric-26.1.2:1.0.0-alpha.12")
 }
 ```
 
@@ -903,8 +919,8 @@ Use a version range so that if several mods bundle Workshop Core, the newest cop
 dependencies {
     jarJar(implementation("com.workshopcraft.workshopcore:workshopcore-neoforge-26.1.2") {
         version {
-            strictly("[1.0.0-alpha.11,2.0)")
-            prefer("1.0.0-alpha.11")
+            strictly("[1.0.0-alpha.12,2.0)")
+            prefer("1.0.0-alpha.12")
         }
     })
 }
@@ -912,4 +928,4 @@ dependencies {
 
 On Forge 1.20.1 the artifact is `workshopcore-forge-1.20.1` and the same `jarJar` block applies.
 
-While 1.0 is in alpha, start the range at `1.0.0-alpha.11`: Maven orders `1.0.0-alpha.11` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.
+While 1.0 is in alpha, start the range at `1.0.0-alpha.12`: Maven orders `1.0.0-alpha.12` below `1.0`, so `[1.0,2.0)` rejects the alphas. Use the same lower bound in the `workshopcore` dependency of `mods.toml`. Widen or raise the range when you start using a new API, and keep the upper bound below the next major version you are not compatible with.

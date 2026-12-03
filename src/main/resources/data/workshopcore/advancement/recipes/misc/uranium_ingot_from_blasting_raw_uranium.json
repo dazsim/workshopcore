@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        //? if >=26.3 {
+        /*"recipes": "workshopcore:uranium_ingot_from_blasting_raw_uranium"*/
+        //?} else {
+        "recipe": "workshopcore:uranium_ingot_from_blasting_raw_uranium"
+        //?}
+      }
+    },
+    "has_item": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            //? if >=1.21 {
+            "items": "workshopcore:raw_uranium"
+            //?} else {
+            /*"items": ["workshopcore:raw_uranium"]*/
+            //?}
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_item"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "workshopcore:uranium_ingot_from_blasting_raw_uranium"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "workshopcore:uranium_ore",
+    "workshopcore:deepslate_uranium_ore",
+    "workshopcore:uranium_block",
+    "workshopcore:raw_uranium_block"
+  ]
+}

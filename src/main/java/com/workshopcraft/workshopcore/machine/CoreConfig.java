@@ -24,6 +24,8 @@ public final class CoreConfig {
     public static volatile int foreignHeadroomPercent = 25;
     /** Fallback when a core has not set its own overvoltage rule. Default BLOW. */
     private static volatile Overvoltage overvoltage = Overvoltage.BLOW;
+    /** Global scale for radiation damage and max-health loss. Default 1.0. */
+    private static volatile float radiationMultiplier = 1.0F;
 
     private CoreConfig() {
     }
@@ -50,6 +52,7 @@ public final class CoreConfig {
         foreignWindowSeconds = read(p, "foreignWindowSeconds", 4, 1, 20);
         foreignHeadroomPercent = read(p, "foreignHeadroomPercent", 25, 0, 100);
         overvoltage = readOvervoltage(p);
+        radiationMultiplier = readFloat(p, "radiationMultiplier", 1.0F, 0.0F, 10.0F);
         try {
             Files.createDirectories(dir);
             try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
@@ -60,14 +63,29 @@ public final class CoreConfig {
                 w.write("foreignHeadroomPercent=" + foreignHeadroomPercent + "\n");
                 w.write("# What a machine does when fed above its voltage if the core has not set its own rule: BLOW or REFUSE.\n");
                 w.write("overvoltage=" + overvoltage.name() + "\n");
+                w.write("# Scales Core radiation damage and max-health reduction. 1 is the default profile as written.\n");
+                w.write("radiationMultiplier=" + radiationMultiplier + "\n");
             }
         } catch (IOException ignored) {
         }
     }
 
+    /** Global radiation severity scale. 0 disables Core damage and max-health loss. */
+    public static float radiationMultiplier() {
+        return radiationMultiplier;
+    }
+
     private static int read(Properties p, String key, int def, int min, int max) {
         try {
             return Math.max(min, Math.min(max, Integer.parseInt(p.getProperty(key, "").trim())));
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private static float readFloat(Properties p, String key, float def, float min, float max) {
+        try {
+            return Math.max(min, Math.min(max, Float.parseFloat(p.getProperty(key, "").trim())));
         } catch (NumberFormatException e) {
             return def;
         }
