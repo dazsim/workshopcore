@@ -34,7 +34,7 @@ public abstract class BaseContainerBlockEntityMixin {
         }
     }
 
-    //? if >=26.1 {
+    //? if neoforge && >=26.1 {
     @Inject(method = "setItem(ILnet/minecraft/world/item/ItemStack;Z)V", at = @At("HEAD"), cancellable = true)
     private void workshopcore$setRemainder(int slot, ItemStack stack, boolean insideTransaction, CallbackInfo ci) {
         AbstractFurnaceBlockEntity furnace = furnace();
@@ -43,7 +43,7 @@ public abstract class BaseContainerBlockEntityMixin {
             ci.cancel();
         }
     }
-    //?} else {
+    //?} else if >=1.21 {
     /*@Inject(method = "setItem", at = @At("HEAD"), cancellable = true)
     private void workshopcore$setRemainder(int slot, ItemStack stack, CallbackInfo ci) {
         AbstractFurnaceBlockEntity furnace = furnace();

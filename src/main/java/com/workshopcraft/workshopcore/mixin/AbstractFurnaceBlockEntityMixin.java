@@ -63,7 +63,49 @@ public abstract class AbstractFurnaceBlockEntityMixin {
         int count = input.getIntOr(SaltRemainders.COUNT_KEY, 0);
         SaltRemainders.set((AbstractFurnaceBlockEntity) (Object) this, stackFrom(raw, count));
     }
-    //?} else if >=1.21 {
+    //?} else if neoforge && >=1.21 {
+    /*@Inject(
+            method = "serverTick",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;burn(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/item/crafting/RecipeHolder;Lnet/minecraft/core/NonNullList;ILnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;)Z")
+    )
+    private static void workshopcore$captureRemainder(
+            net.minecraft.world.level.Level level,
+            BlockPos pos,
+            BlockState state,
+            AbstractFurnaceBlockEntity entity,
+            CallbackInfo ci
+    ) {
+        SaltRemainders.captureInput(entity);
+    }
+
+    @Inject(
+            method = "serverTick",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;burn(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/item/crafting/RecipeHolder;Lnet/minecraft/core/NonNullList;ILnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;)Z",
+                    shift = At.Shift.AFTER
+            )
+    )
+    private static void workshopcore$applyRemainder(
+            net.minecraft.world.level.Level level,
+            BlockPos pos,
+            BlockState state,
+            AbstractFurnaceBlockEntity entity,
+            CallbackInfo ci
+    ) {
+        SaltRemainders.applyCaptured(entity);
+    }
+
+    @Inject(method = "saveAdditional", at = @At("TAIL"))
+    private void workshopcore$saveRemainder(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, CallbackInfo ci) {
+        writeTag(tag);
+    }
+
+    @Inject(method = "loadAdditional", at = @At("TAIL"))
+    private void workshopcore$loadRemainder(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, CallbackInfo ci) {
+        readTag(tag);
+    }
+    *///?} else if >=1.21 {
     /*@Inject(
             method = "serverTick",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;burn(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/item/crafting/RecipeHolder;Lnet/minecraft/core/NonNullList;I)Z")
@@ -165,6 +207,22 @@ public abstract class AbstractFurnaceBlockEntityMixin {
     private void workshopcore$takeRemainder(int slot, ItemStack stack, Direction direction, CallbackInfoReturnable<Boolean> cir) {
         if (slot == SaltRemainders.SLOT) cir.setReturnValue(true);
     }
+
+    //? if neoforge && >=26.1 {
+    @Inject(method = "setItem(ILnet/minecraft/world/item/ItemStack;Z)V", at = @At("HEAD"), cancellable = true)
+    private void workshopcore$setRemainderSlot(int slot, ItemStack stack, boolean insideTransaction, CallbackInfo ci) {
+        if (slot != SaltRemainders.SLOT) return;
+        SaltRemainders.set((AbstractFurnaceBlockEntity) (Object) this, stack);
+        ci.cancel();
+    }
+    //?} else if >=1.21 {
+    /*@Inject(method = "setItem", at = @At("HEAD"), cancellable = true)
+    private void workshopcore$setRemainderSlot(int slot, ItemStack stack, CallbackInfo ci) {
+        if (slot != SaltRemainders.SLOT) return;
+        SaltRemainders.set((AbstractFurnaceBlockEntity) (Object) this, stack);
+        ci.cancel();
+    }
+    *///?}
 
     //? if <1.21 {
     /*@Inject(method = "getItem", at = @At("HEAD"), cancellable = true)

@@ -14,7 +14,9 @@
     //?}
     "mixins": [
         "AbstractFurnaceBlockEntityMixin",
+        //? if >=1.21 {
         "BaseContainerBlockEntityMixin",
+        //?}
         "ContainersMixin",
         "FoodDataMixin",
         "FurnaceResultSlotMixin",

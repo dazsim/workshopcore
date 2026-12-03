@@ -27,7 +27,21 @@ public abstract class FoodDataMixin {
     }
     *///?}
 
-    @ModifyArg(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;heal(F)V"))
+    //? if >=26.1 {
+    @ModifyArg(
+            method = "tick",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;heal(F)V"),
+            require = 2,
+            expect = 2
+    )
+    //?} else {
+    /*@ModifyArg(
+            method = "tick",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;heal(F)V"),
+            require = 2,
+            expect = 2
+    )
+    *///?}
     private float workshopcore$scaleFoodRegen(float amount) {
         return Radiation.scaleFoodRegen(this.workshopcore$player, amount);
     }
