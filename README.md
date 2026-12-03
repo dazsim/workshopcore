@@ -815,6 +815,7 @@ Call `Machines.expose(...)` from mod init for every machine type, as before.
 #### Migrating from alpha.13
 
 - Mixin apply fixes: on 26.x, `FoodData.tick` calls `ServerPlayer.heal` (twice: saturation regen and normal regen), not `Player.heal`. The furnace `burn` invoke on 1.21.1 NeoForge includes an extra `AbstractFurnaceBlockEntity` argument. `BaseContainerBlockEntity.setItem` is a 3-arg method only on NeoForge 26, and furnaces override `setItem` without calling super, so the remainder intercept is also on `AbstractFurnaceBlockEntity`. `BaseContainerBlockEntityMixin` is not applied on 1.20.1, where those methods live on the furnace itself.
+- On 1.20.1, the Forge and old Fabric `c:` copies of the uranium and salt item tags no longer include a pointer to themselves (that cycle overflowed datapack load).
 - Depend on `[1.0.0-alpha.14,2.0)` and refresh dependencies.
 
 #### Energy and transfer

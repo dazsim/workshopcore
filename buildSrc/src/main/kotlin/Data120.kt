@@ -125,6 +125,20 @@ abstract class Data120 : DefaultTask() {
         }
     }
 
+    /** Alias copies must not list themselves; 1.20.1's DependencySorter stack-overflows on a self-cycle. */
+    private fun withoutSelf(vals: List<Any?>, selfTag: String): ArrayList<Any?> {
+        val hash = "#$selfTag"
+        val out = ArrayList<Any?>()
+        for (v in vals) {
+            when {
+                v is String && v == hash -> {}
+                v is Map<*, *> && v["id"] == hash -> {}
+                else -> out.add(v)
+            }
+        }
+        return out
+    }
+
     private fun write(f: File, j: Any?) {
         f.parentFile.mkdirs()
         f.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(j)) + "\n")
@@ -194,12 +208,12 @@ abstract class Data120 : DefaultTask() {
             if (forge.get()) {
                 val forgePath = cToForge[path]
                 if (forgePath != null) {
-                    write(File(data, "forge/tags/items/$forgePath.json"), linkedMapOf("replace" to false, "values" to vals))
+                    write(File(data, "forge/tags/items/$forgePath.json"), linkedMapOf("replace" to false, "values" to withoutSelf(vals, "forge:$forgePath")))
                 }
             } else {
                 val oldPath = cToFabricOld[path]
                 if (oldPath != null && oldPath != path) {
-                    write(File(data, "c/tags/items/$oldPath.json"), linkedMapOf("replace" to false, "values" to vals))
+                    write(File(data, "c/tags/items/$oldPath.json"), linkedMapOf("replace" to false, "values" to withoutSelf(vals, "c:$oldPath")))
                 }
             }
         }
@@ -210,10 +224,10 @@ abstract class Data120 : DefaultTask() {
             val parsed = (JsonSlurper().parse(file) as Map<*, *>)["values"] as List<*>
             if (forge.get()) {
                 val forgePath = cToForge[path]
-                if (forgePath != null) write(File(data, "forge/tags/items/$forgePath.json"), linkedMapOf("replace" to false, "values" to parsed))
+                if (forgePath != null) write(File(data, "forge/tags/items/$forgePath.json"), linkedMapOf("replace" to false, "values" to withoutSelf(parsed, "forge:$forgePath")))
             } else {
                 val oldPath = cToFabricOld[path]
-                if (oldPath != null && oldPath != path) write(File(data, "c/tags/items/$oldPath.json"), linkedMapOf("replace" to false, "values" to parsed))
+                if (oldPath != null && oldPath != path) write(File(data, "c/tags/items/$oldPath.json"), linkedMapOf("replace" to false, "values" to withoutSelf(parsed, "c:$oldPath")))
             }
         }
                 logger.info("Data120: ${done.size} files, ${usedC.size} c tags")
