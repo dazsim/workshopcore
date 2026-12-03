@@ -54,7 +54,11 @@ public final class Radiation {
         RadiationStorage.set(entity, id);
         int duration = Math.max(0, ticks);
         int amp = Math.max(0, amplifier);
-        return entity.addEffect(instance(duration, amp));
+        MobEffectInstance inst = instance(duration, amp);
+        //? if forge {
+        /*inst.setCurativeItems(new java.util.ArrayList<>());
+        *///?}
+        return entity.addEffect(inst);
     }
 
     /** The profile stored on this entity, if any. */
@@ -74,11 +78,13 @@ public final class Radiation {
 
     public static float scaleFoodRegen(@Nullable LivingEntity entity, float amount) {
         if (entity == null || amount == 0.0F || !hasEffect(entity)) return amount;
+        float mul = com.workshopcraft.workshopcore.machine.CoreConfig.radiationMultiplier();
+        if (mul <= 0.0F) return amount;
         RadiationProfile profile = profileOrDefault(entity);
         float base = profile.regenMultiplierPerLevel();
         if (base == 1.0F) return amount;
         int level = amplifier(entity) + 1;
-        double scale = Math.pow(base, level);
+        double scale = Math.pow(base, level * mul);
         if (scale <= 0.0) return 0.0F;
         return (float) (amount * scale);
     }

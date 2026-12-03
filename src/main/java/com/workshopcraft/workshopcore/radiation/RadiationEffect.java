@@ -30,6 +30,13 @@ public final class RadiationEffect extends MobEffect {
         super(MobEffectCategory.HARMFUL, 0x7CBF3A);
     }
 
+    //? if forge {
+    /*@Override
+    public java.util.List<net.minecraft.world.item.ItemStack> getCurativeItems() {
+        return new java.util.ArrayList<>();
+    }
+    *///?}
+
     //? if >=26.1 {
     @Override
     public boolean applyEffectTick(net.minecraft.server.level.ServerLevel level, LivingEntity entity, int amplifier) {
@@ -94,9 +101,12 @@ public final class RadiationEffect extends MobEffect {
     private static void maybeNausea(LivingEntity entity, RadiationProfile profile, int level) {
         if (profile.nauseaChancePerLevel() <= 0.0F || profile.nauseaDurationPerLevel() <= 0) return;
         if (entity.tickCount % profile.nauseaInterval() != 0) return;
-        float chance = Math.min(1.0F, profile.nauseaChancePerLevel() * level);
+        float mul = CoreConfig.radiationMultiplier();
+        if (mul <= 0.0F) return;
+        float chance = Math.min(1.0F, profile.nauseaChancePerLevel() * level * mul);
         if (entity.getRandom().nextFloat() >= chance) return;
-        int duration = profile.nauseaDurationPerLevel() * level;
+        int duration = Math.max(0, Math.round(profile.nauseaDurationPerLevel() * level * mul));
+        if (duration <= 0) return;
         //? if >=26.1 {
         if (entity.hasEffect(MobEffects.NAUSEA)) return;
         entity.addEffect(new MobEffectInstance(MobEffects.NAUSEA, duration, 0, true, false, false));
